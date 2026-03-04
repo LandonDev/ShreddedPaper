@@ -36,6 +36,61 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     }
 
+    public Events events;
+
+    public class Events extends ConfigurationPart {
+
+        public PlayerMoveEvent playerMoveEvent;
+
+        public class PlayerMoveEvent extends ConfigurationPart {
+
+            public boolean blockOnly = true;
+
+        }
+
+    }
+
+    public Profiles profiles;
+
+    public class Profiles extends ConfigurationPart {
+
+        public boolean nonBlockingNameToUuidLookups = true;
+        public boolean asyncPrefetch = true;
+        public int prefetchCooldownSeconds = 60;
+
+    }
+
+    public VanillaFeatures vanillaFeatures;
+
+    public class VanillaFeatures extends ConfigurationPart {
+
+        public boolean disableEnchantments = true;
+        public boolean disableAdvancements = true;
+        public boolean disableStatistics = true;
+
+    }
+
+    public TickOptimizations tickOptimizations;
+
+    public class TickOptimizations extends ConfigurationPart {
+
+        public boolean containerFastBroadcast = true;
+        public boolean containerDirtyBroadcast = true;
+        public int containerFullCompareIntervalTicks = 20;
+        public int containerFullRemoteResyncIntervalTicks = 20;
+        public int containerDirtyFallbackFullscanIntervalTicks = 40;
+
+        public boolean genericChestFastLane = true;
+        public int genericChestBroadcastIntervalTicks = 4;
+        public int genericChestFullCompareIntervalTicks = 40;
+
+        public int ticketPurgeInterval = 40;
+        public int ticketPurgeMaxSectionsPerTick = 8;
+
+        public int insideBlockCheckInterval = 1;
+
+    }
+
     public Optimizations optimizations;
 
     public class Optimizations extends ConfigurationPart {
@@ -48,7 +103,6 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
         public boolean flushQueueInParallel = true;
         public int maximumTrackersPerEntity = 500;
         public long trackerFullUpdateFrequency = 20;
-        public long purgeStaleTicketsFrequency = 20;
         public boolean writePlayerSavesAsync = true;
         public ChunkPacketCaching chunkPacketCaching;
 

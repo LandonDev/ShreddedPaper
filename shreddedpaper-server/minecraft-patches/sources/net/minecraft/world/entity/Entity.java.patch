@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -1,11 +_,14 @@
+@@ -1,11 +_,15 @@
  package net.minecraft.world.entity;
  
 +import ca.spottedleaf.moonrise.common.util.TickThread;
@@ -11,6 +11,7 @@
  import com.mojang.logging.LogUtils;
  import com.mojang.serialization.Codec;
 +import io.multipaper.shreddedpaper.ShreddedPaper;
++import io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration;
 +import io.multipaper.shreddedpaper.region.RegionPos;
  import it.unimi.dsi.fastutil.floats.FloatArraySet;
  import it.unimi.dsi.fastutil.floats.FloatArrays;
@@ -40,6 +41,14 @@
      public float maxUpStep; // Purpur - Add option to set armorstand step height
      public boolean noPhysics;
      public final RandomSource random; // Paper - Share random for entities to make them more random // Add toggle for RNG manipulation
+@@ -341,6 +_,7 @@
+     private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(100);
+     private final List<Entity.Movement> finalMovementsThisTick = new ObjectArrayList<>();
+     private final LongSet visitedBlocks = new LongOpenHashSet();
++    private final LongSet traversedBlocks = new LongOpenHashSet(); // Pufferfish - reuse scratch set in checkInsideBlocks
+     private final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
+     private CustomData customData = CustomData.EMPTY;
+     // CraftBukkit start
 @@ -709,7 +_,7 @@
      public void resendPossiblyDesyncedEntityData(net.minecraft.server.level.ServerPlayer player) {
          if (player.getBukkitEntity().canSee(this.getBukkitEntity())) {
@@ -75,6 +84,35 @@
          synchronized (this.posLock) {
              this.moveStartX = this.getX();
              this.moveStartY = this.getY();
+@@ -1379,7 +_,27 @@
+             boolean isOnFire = this.isOnFire();
+             boolean isFreezing = this.isFreezing();
+             int remainingFireTicks = this.getRemainingFireTicks();
+-            this.checkInsideBlocks(movements, this.insideEffectCollector);
++            // Pufferfish start - throttle inside-block checks
++            final int insideBlockInterval = ShreddedPaperConfiguration.get().tickOptimizations.insideBlockCheckInterval;
++            boolean runInsideBlockChecks = insideBlockInterval <= 1 || (this.tickCount % insideBlockInterval) == 0;
++            if (!runInsideBlockChecks) {
++                double maxMovementSqr = 0.0D;
++                for (int i = 0, len = movements.size(); i < len; ++i) {
++                    final Entity.Movement movement = movements.get(i);
++                    final double movementSqr = movement.from().distanceToSqr(movement.to());
++                    if (movementSqr > maxMovementSqr) {
++                        maxMovementSqr = movementSqr;
++                    }
++                }
++                runInsideBlockChecks = maxMovementSqr > 0.09D; // > 0.3 blocks moved
++            }
++            if (!runInsideBlockChecks && (isOnFire || isFreezing)) {
++                runInsideBlockChecks = true;
++            }
++            if (runInsideBlockChecks) {
++                this.checkInsideBlocks(movements, this.insideEffectCollector);
++            }
++            // Pufferfish end
+             this.insideEffectCollector.applyAndClear(this);
+             if (this.isInRain()) {
+                 this.clearFire();
 @@ -1476,7 +_,7 @@
      }
  
@@ -84,6 +122,86 @@
              BlockPos blockPos = this.mainSupportingBlockPos.get();
              if (!(yOffset > 1.0E-5F)) {
                  return blockPos;
+@@ -1743,29 +_,34 @@
+     private int checkInsideBlocks(Vec3 from, Vec3 to, InsideBlockEffectApplier.StepBasedCollector stepBasedCollector, LongSet visited, int maxSteps) {
+         AABB aabb = this.makeBoundingBox(to).deflate(1.0E-5F);
+         boolean flag = from.distanceToSqr(to) > Mth.square(0.9999900000002526);
+-        boolean flag1 = this.level instanceof ServerLevel serverLevel
+-            && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS);
+-        AtomicInteger atomicInteger = new AtomicInteger();
++        Level level = this.level();
++        ServerLevel debugServerLevel = level instanceof ServerLevel serverLevel
++            && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS)
++            ? serverLevel
++            : null;
++        boolean flag1 = debugServerLevel != null;
++        final int[] lastIndex = new int[1];
+         BlockGetter.forEachBlockIntersectedBetween(
+             from,
+             to,
+             aabb,
++            this.traversedBlocks,
+             (pos, index) -> {
+                 if (!this.isAlive()) {
+                     return false;
+                 } else if (index >= maxSteps) {
+                     return false;
+                 } else {
+-                    atomicInteger.set(index);
+-                    BlockState blockState = this.level().getBlockState(pos);
++                    lastIndex[0] = index;
++                    BlockState blockState = level.getBlockState(pos);
+                     if (blockState.isAir()) {
+                         if (flag1) {
+-                            this.debugBlockIntersection((ServerLevel)this.level(), pos.immutable(), false, false);
++                            this.debugBlockIntersection(debugServerLevel, pos.immutable(), false, false);
+                         }
+ 
+                         return true;
+                     } else {
+-                        VoxelShape entityInsideCollisionShape = blockState.getEntityInsideCollisionShape(this.level(), pos, this);
++                        VoxelShape entityInsideCollisionShape = blockState.getEntityInsideCollisionShape(level, pos, this);
+                         boolean flag2 = entityInsideCollisionShape == Shapes.block()
+                             || this.collidedWithShapeMovingFrom(from, to, entityInsideCollisionShape.move(new Vec3(pos)).toAabbs());
+                         boolean flag3 = this.collidedWithFluid(blockState.getFluidState(), pos, from, to);
+@@ -1774,12 +_,12 @@
+                                 try {
+                                     boolean flag4 = flag || aabb.intersects(pos);
+                                     stepBasedCollector.advanceStep(index, pos); // Paper - track position inside effect was triggered on
+-                                    blockState.entityInside(this.level(), pos, this, stepBasedCollector, flag4);
++                                    blockState.entityInside(level, pos, this, stepBasedCollector, flag4);
+                                     this.onInsideBlock(blockState);
+                                 } catch (Throwable var20) {
+                                     CrashReport crashReport = CrashReport.forThrowable(var20, "Colliding entity with block");
+                                     CrashReportCategory crashReportCategory = crashReport.addCategory("Block being collided with");
+-                                    CrashReportCategory.populateBlockDetails(crashReportCategory, this.level(), pos, blockState);
++                                    CrashReportCategory.populateBlockDetails(crashReportCategory, level, pos, blockState);
+                                     CrashReportCategory crashReportCategory1 = crashReport.addCategory("Entity being checked for collision");
+                                     this.fillCrashReportCategory(crashReportCategory1);
+                                     throw new ReportedException(crashReport);
+@@ -1788,11 +_,11 @@
+ 
+                             if (flag3) {
+                                 stepBasedCollector.advanceStep(index, pos); // Paper - track position inside effect was triggered on
+-                                blockState.getFluidState().entityInside(this.level(), pos, this, stepBasedCollector);
++                                blockState.getFluidState().entityInside(level, pos, this, stepBasedCollector);
+                             }
+ 
+                             if (flag1) {
+-                                this.debugBlockIntersection((ServerLevel)this.level(), pos.immutable(), flag2, flag3);
++                                this.debugBlockIntersection(debugServerLevel, pos.immutable(), flag2, flag3);
+                             }
+ 
+                             return true;
+@@ -1803,7 +_,7 @@
+                 }
+             }
+         );
+-        return atomicInteger.get() + 1;
++        return lastIndex[0] + 1;
+     }
+ 
+     private void debugBlockIntersection(ServerLevel level, BlockPos pos, boolean inBlock, boolean inFluid) {
 @@ -2377,7 +_,7 @@
                  }
                  delta = event.getKnockback();

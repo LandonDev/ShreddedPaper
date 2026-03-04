@@ -1,0 +1,33 @@
+--- a/net/minecraft/world/level/TicketStorage.java
++++ b/net/minecraft/world/level/TicketStorage.java
+@@ -16,6 +_,7 @@
+ import java.util.List;
+ import java.util.function.BiConsumer;
+ import java.util.function.Predicate;
++import io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration;
+ import net.minecraft.SharedConstants;
+ import net.minecraft.server.level.ChunkHolder;
+ import net.minecraft.server.level.ChunkLevel;
+@@ -256,8 +_,20 @@
+     }
+ 
+     public void purgeStaleTickets(ChunkMap map) {
+-        ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)chunkMap.level).moonrise$getChunkTaskScheduler().chunkHolderManager.tick(); // Paper - rewrite chunk system
+-        this.setDirty();
++        // Paper start - rewrite chunk system
++        final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager chunkHolderManager =
++            ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)chunkMap.level).moonrise$getChunkTaskScheduler().chunkHolderManager;
++
++        final ShreddedPaperConfiguration config = ShreddedPaperConfiguration.get();
++        final boolean expiredAny = chunkHolderManager.pufferfish$tickStaleTicketsAmortized(
++            config.tickOptimizations.ticketPurgeInterval,
++            config.tickOptimizations.ticketPurgeMaxSectionsPerTick
++        );
++
++        if (expiredAny) {
++            this.setDirty();
++        }
++        // Paper end - rewrite chunk system
+     }
+ 
+     private boolean canTicketExpire(ChunkMap map, Ticket ticket, long chunkPos) {

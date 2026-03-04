@@ -1,5 +1,13 @@
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -12,6 +_,7 @@
+ import com.mojang.serialization.DynamicOps;
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
++import it.unimi.dsi.fastutil.ints.IntArrayList;
+ import java.net.InetSocketAddress;
+ import java.util.Collection;
+ import java.util.HashSet;
 @@ -22,6 +_,9 @@
  import java.util.UUID;
  import java.util.concurrent.CompletableFuture;
@@ -34,6 +42,19 @@
      private ServerPlayer.@Nullable RespawnConfig respawnConfig;
      private final TextFilter textFilter;
      private boolean textFilteringEnabled;
+@@ -403,6 +_,12 @@
+     private int containerCounter;
+     public boolean wonGame;
+     private int containerUpdateDelay; // Paper - Configurable container update tick rate
++    // Pufferfish start - avoid per-tick full inventory scan for map updates
++    private final IntArrayList pufferfish$mapSlotIndexes = new IntArrayList();
++    private int pufferfish$lastMapSlotScanInventoryChangeCount = Integer.MIN_VALUE;
++    private int pufferfish$lastMapSlotScanTick = Integer.MIN_VALUE;
++    private boolean pufferfish$hasAnyMapItem;
++    // Pufferfish end
+     public long loginTime; // Paper - Replace OfflinePlayer#getLastPlayed
+     public int patrolSpawnDelay; // Paper - Pillager patrol spawn settings and per player options
+     // Paper start - cancellable death event
 @@ -637,12 +_,15 @@
          if (!optional.isEmpty()) {
              ServerLevel level = this.level().getServer().getLevel(optional.get());
@@ -63,6 +84,68 @@
                  if (this.wantsToStopRiding()) {
                      this.setCamera(this);
                  }
+@@ -837,12 +_,7 @@
+                 }
+             }
+ 
+-            for (int i = 0; i < this.getInventory().getContainerSize(); i++) {
+-                ItemStack item = this.getInventory().getItem(i);
+-                if (!item.isEmpty()) {
+-                    this.synchronizeSpecialItemUpdates(item);
+-                }
+-            }
++            this.pufferfish$tickSpecialItemUpdates();
+ 
+             if (this.getHealth() != this.lastSentHealth
+                 || this.lastSentFood != this.foodData.getFoodLevel()
+@@ -920,6 +_,47 @@
+         }
+     }
+ 
++    // Pufferfish start - special item update fast path
++    private void pufferfish$tickSpecialItemUpdates() {
++        final Inventory inventory = this.getInventory();
++        final int currentTick = net.minecraft.server.MinecraftServer.currentTick;
++
++        final int inventoryChangeCount = inventory.getTimesChanged();
++        if (inventoryChangeCount != this.pufferfish$lastMapSlotScanInventoryChangeCount
++            || this.pufferfish$lastMapSlotScanTick == Integer.MIN_VALUE
++            || currentTick - this.pufferfish$lastMapSlotScanTick >= 20) {
++
++            this.pufferfish$lastMapSlotScanInventoryChangeCount = inventoryChangeCount;
++            this.pufferfish$lastMapSlotScanTick = currentTick;
++            this.pufferfish$rebuildMapSlotCache(inventory);
++        }
++
++        if (!this.pufferfish$hasAnyMapItem) {
++            return;
++        }
++
++        for (int i = 0, len = this.pufferfish$mapSlotIndexes.size(); i < len; ++i) {
++            final ItemStack item = inventory.getItem(this.pufferfish$mapSlotIndexes.getInt(i));
++            if (!item.isEmpty() && item.has(DataComponents.MAP_ID)) {
++                this.synchronizeSpecialItemUpdates(item);
++            }
++        }
++    }
++
++    private void pufferfish$rebuildMapSlotCache(final Inventory inventory) {
++        this.pufferfish$mapSlotIndexes.clear();
++        this.pufferfish$hasAnyMapItem = false;
++
++        for (int i = 0, size = inventory.getContainerSize(); i < size; ++i) {
++            final ItemStack item = inventory.getItem(i);
++            if (!item.isEmpty() && item.has(DataComponents.MAP_ID)) {
++                this.pufferfish$mapSlotIndexes.add(i);
++                this.pufferfish$hasAnyMapItem = true;
++            }
++        }
++    }
++    // Pufferfish end
++
+     private void synchronizeSpecialItemUpdates(ItemStack stack) {
+         MapId mapId = stack.get(DataComponents.MAP_ID);
+         MapItemSavedData savedData = MapItem.getSavedData(mapId, this.level());
 @@ -1352,39 +_,43 @@
      public record RespawnResult(TeleportTransition transition, boolean isBedSpawn, boolean isAnchorSpawn) {
      }

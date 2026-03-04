@@ -1,17 +1,21 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-@@ -24,6 +_,11 @@
+@@ -24,10 +_,15 @@
  import com.google.gson.JsonArray;
  import com.google.gson.JsonObject;
  import com.mojang.logging.LogUtils;
 +import io.multipaper.shreddedpaper.ShreddedPaper;
-+import io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration;
 +import io.multipaper.shreddedpaper.region.LevelChunkRegion;
 +import io.multipaper.shreddedpaper.region.RegionPos;
 +import io.multipaper.shreddedpaper.util.SimpleStampedLock;
  import it.unimi.dsi.fastutil.longs.Long2ByteLinkedOpenHashMap;
  import it.unimi.dsi.fastutil.longs.Long2ByteMap;
  import it.unimi.dsi.fastutil.longs.Long2IntMap;
+ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
++import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+ import it.unimi.dsi.fastutil.longs.LongArrayList;
 @@ -60,6 +_,7 @@
  import java.util.concurrent.atomic.AtomicReference;
  import java.util.concurrent.locks.LockSupport;
@@ -20,7 +24,7 @@
  
  public final class ChunkHolderManager {
  
-@@ -77,7 +_,7 @@
+@@ -77,14 +_,22 @@
  
      private final ConcurrentLong2ReferenceChainedHashTable<TicketSet> tickets = new ConcurrentLong2ReferenceChainedHashTable<>();
      private final ConcurrentLong2ReferenceChainedHashTable<Long2IntOpenHashMap> sectionToChunkToExpireCount = new ConcurrentLong2ReferenceChainedHashTable<>();
@@ -29,9 +33,16 @@
  
      private final ConcurrentLong2ReferenceChainedHashTable<NewChunkHolder> chunkHolders = ConcurrentLong2ReferenceChainedHashTable.createWithCapacity(16384, 0.25f);
      private final ServerLevel world;
-@@ -85,6 +_,7 @@
+     private final ChunkTaskScheduler taskScheduler;
      private long currentTick;
  
++    // Pufferfish start - amortize stale ticket expiry
++    private final LongArrayList pufferfish$expirySectionSnapshot = new LongArrayList();
++    private int pufferfish$expirySectionIndex;
++    private long pufferfish$lastExpirySnapshotTick = Long.MIN_VALUE;
++    private final Long2LongOpenHashMap pufferfish$lastExpiryTickBySection = new Long2LongOpenHashMap();
++    // Pufferfish end
++
      private final ArrayDeque<NewChunkHolder> pendingFullLoadUpdate = new ArrayDeque<>();
 +    private final SimpleStampedLock autoSaveQueueLock = new SimpleStampedLock(); // ShreddedPaper - multithread-safe auto save queue
      private final MultiThreadedQueue<NewChunkHolder> offThreadPendingFullLoadUpdate = new MultiThreadedQueue<>();
@@ -127,22 +138,179 @@
                  if (saveStat != null) {
                      if (saveStat.savedChunk()) {
                          ++savedChunk;
-@@ -803,13 +_,13 @@
+@@ -799,11 +_,17 @@
+ 
+     // ret true if expired
+     public static boolean tickTicket(final Ticket ticket) {
++        return tickTicket(ticket, 1L);
++    }
++
++    // ret true if expired
++    public static boolean tickTicket(final Ticket ticket, final long tickDeltaParam) {
++        final long tickDelta = tickDeltaParam <= 0L ? 1L : tickDeltaParam;
+         long removeDelay = ((ChunkSystemTicket<?>)(Object)ticket).moonrise$getRemoveDelay();
          if (removeDelay == NO_TIMEOUT_MARKER) {
              return false;
          }
 -        --removeDelay;
-+        removeDelay -= ShreddedPaperConfiguration.get().optimizations.purgeStaleTicketsFrequency; // ShreddedPaper - purgeStaleTicketsFrequency
++        removeDelay -= tickDelta;
          ((ChunkSystemTicket<?>)(Object)ticket).moonrise$setRemoveDelay(removeDelay);
          return removeDelay <= 0L;
      }
+@@ -909,6 +_,153 @@
+         this.processTicketUpdates();
+     }
  
-     public void tick() {
--        ++this.currentTick;
-+        this.currentTick += ShreddedPaperConfiguration.get().optimizations.purgeStaleTicketsFrequency; // ShreddedPaper - purgeStaleTicketsFrequency
- 
-         final int sectionShift = ((ChunkSystemServerLevel)this.world).moonrise$getRegionChunkShift();
- 
++    // Pufferfish start - amortized stale ticket expiry
++    public boolean pufferfish$tickStaleTicketsAmortized(final int intervalTicksParam, final int maxSectionsPerTickParam) {
++        ++this.currentTick;
++
++        final int intervalTicks = Math.max(1, intervalTicksParam);
++        final int maxSectionsPerTick = Math.max(1, maxSectionsPerTickParam);
++
++        if (this.pufferfish$expirySectionSnapshot.isEmpty()
++            || this.pufferfish$lastExpirySnapshotTick == Long.MIN_VALUE
++            || ((this.currentTick - this.pufferfish$lastExpirySnapshotTick) >= intervalTicks
++                && this.pufferfish$expirySectionIndex >= this.pufferfish$expirySectionSnapshot.size())) {
++
++            this.pufferfish$expirySectionSnapshot.clear();
++            for (final PrimitiveIterator.OfLong iterator = this.sectionToChunkToExpireCount.keyIterator(); iterator.hasNext();) {
++                this.pufferfish$expirySectionSnapshot.add(iterator.nextLong());
++            }
++            this.pufferfish$expirySectionIndex = 0;
++            this.pufferfish$lastExpirySnapshotTick = this.currentTick;
++        }
++
++        final int snapshotSize = this.pufferfish$expirySectionSnapshot.size();
++        if (snapshotSize == 0) {
++            this.processTicketUpdates();
++            return false;
++        }
++
++        final int sectionsPerTick;
++        if (intervalTicks <= 1) {
++            sectionsPerTick = Integer.MAX_VALUE;
++        } else {
++            final int desired = (snapshotSize + intervalTicks - 1) / intervalTicks;
++            sectionsPerTick = Math.min(maxSectionsPerTick, Math.max(1, desired));
++        }
++
++        final int sectionShift = ((ChunkSystemServerLevel)this.world).moonrise$getRegionChunkShift();
++
++        final List<ChunkProgressionTask> scheduledTasks = new ArrayList<>();
++        final List<NewChunkHolder> changedFullStatus = new ArrayList<>();
++
++        Ticket[] removedList = new Ticket[4];
++        boolean expiredAny = false;
++
++        int processedSections = 0;
++        while (processedSections < sectionsPerTick && this.pufferfish$expirySectionIndex < snapshotSize) {
++            final long sectionKey = this.pufferfish$expirySectionSnapshot.getLong(this.pufferfish$expirySectionIndex++);
++            ++processedSections;
++
++            if (!this.sectionToChunkToExpireCount.containsKey(sectionKey)) {
++                // removed concurrently
++                continue;
++            }
++
++            final int lowerChunkX = CoordinateUtils.getChunkX(sectionKey) << sectionShift;
++            final int lowerChunkZ = CoordinateUtils.getChunkZ(sectionKey) << sectionShift;
++
++            final int ticketShift = ThreadedTicketLevelPropagator.SECTION_SHIFT;
++            final int ticketMask = (1 << ticketShift) - 1;
++            final ReentrantAreaLock.Node ticketLock = this.ticketLockArea.lock(
++                ((lowerChunkX >> ticketShift) - 1) << ticketShift,
++                ((lowerChunkZ >> ticketShift) - 1) << ticketShift,
++                (((lowerChunkX >> ticketShift) + 1) << ticketShift) | ticketMask,
++                (((lowerChunkZ >> ticketShift) + 1) << ticketShift) | ticketMask
++            );
++
++            try {
++                final Long2IntOpenHashMap chunkToExpireCount = this.sectionToChunkToExpireCount.get(sectionKey);
++                if (chunkToExpireCount == null) {
++                    // lost to some race
++                    continue;
++                }
++
++                final long lastExpireTick = this.pufferfish$lastExpiryTickBySection.containsKey(sectionKey)
++                    ? this.pufferfish$lastExpiryTickBySection.get(sectionKey)
++                    : (this.currentTick - 1L);
++                final long tickDelta = Math.max(1L, this.currentTick - lastExpireTick);
++                this.pufferfish$lastExpiryTickBySection.put(sectionKey, this.currentTick);
++
++                for (final Iterator<Long2IntMap.Entry> iterator1 = chunkToExpireCount.long2IntEntrySet().fastIterator(); iterator1.hasNext();) {
++                    final Long2IntMap.Entry entry = iterator1.next();
++
++                    final long chunkKey = entry.getLongKey();
++                    final int expireCount = entry.getIntValue();
++
++                    final TicketSet tickets = this.tickets.get(chunkKey);
++                    final int levelBefore = getTicketLevelAt(tickets);
++
++                    if (tickets.size() > removedList.length) {
++                        removedList = new Ticket[tickets.size()];
++                    }
++                    final int removed = tickets.expireAndRemoveInto(removedList, tickDelta);
++                    if (removed != 0) {
++                        expiredAny = true;
++                    }
++                    final int levelAfter = getTicketLevelAt(tickets);
++
++                    if (tickets.isEmpty()) {
++                        this.tickets.remove(chunkKey);
++                    }
++                    if (levelBefore != levelAfter) {
++                        this.updateTicketLevel(chunkKey, levelAfter);
++                    }
++
++                    final int newExpireCount = expireCount - removed;
++
++                    if (newExpireCount == expireCount) {
++                        continue;
++                    }
++
++                    if (newExpireCount != 0) {
++                        entry.setValue(newExpireCount);
++                    } else {
++                        iterator1.remove();
++                    }
++
++                    for (int i = 0; i < removed; ++i) {
++                        this.removeTicketCounter(removedList[i].getType(), chunkKey);
++                    }
++                }
++
++                if (chunkToExpireCount.isEmpty()) {
++                    this.sectionToChunkToExpireCount.remove(sectionKey);
++                    this.pufferfish$lastExpiryTickBySection.remove(sectionKey);
++                }
++
++                // In order to prevent a race condition where an off-thread invokes processTicketUpdates(), we need to process ticket updates here
++                // so that we catch any additions to the changed full status list. If an off-thread were to process tickets here, it would not be guaranteed
++                // that it would be added to the full changed status set by the end of the call - possibly allowing ticket level decreases to be processed
++                // outside of this call, which is not an intended or expected of this chunk system.
++                this.processTicketUpdatesNoLock(lowerChunkX >> ThreadedTicketLevelPropagator.SECTION_SHIFT, lowerChunkZ >> ThreadedTicketLevelPropagator.SECTION_SHIFT, scheduledTasks, changedFullStatus);
++            } finally {
++                this.ticketLockArea.unlock(ticketLock);
++            }
++
++            this.addChangedStatuses(changedFullStatus);
++            changedFullStatus.clear(); // clear for next loop iteration
++
++            for (int i = 0, len = scheduledTasks.size(); i < len; ++i) {
++                scheduledTasks.get(i).schedule();
++            }
++            scheduledTasks.clear(); // clear for next loop iteration
++        }
++
++        this.processTicketUpdates();
++        return expiredAny;
++    }
++    // Pufferfish end
++
+     public NewChunkHolder getChunkHolder(final int chunkX, final int chunkZ) {
+         return this.chunkHolders.get(CoordinateUtils.getChunkKey(chunkX, chunkZ));
+     }
 @@ -1129,6 +_,16 @@
          if (changedFullStatus.isEmpty()) {
              return;

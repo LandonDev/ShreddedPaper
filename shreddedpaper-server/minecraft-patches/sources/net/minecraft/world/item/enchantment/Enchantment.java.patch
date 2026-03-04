@@ -1,0 +1,18 @@
+--- a/net/minecraft/world/item/enchantment/Enchantment.java
++++ b/net/minecraft/world/item/enchantment/Enchantment.java
+@@ -126,7 +_,14 @@
+     }
+ 
+     public boolean matchingSlot(EquipmentSlot slot) {
+-        return this.definition.slots().stream().anyMatch(equipmentSlotGroup -> equipmentSlotGroup.test(slot));
++        // Pufferfish start - avoid Stream allocation in hot path
++        for (final EquipmentSlotGroup equipmentSlotGroup : this.definition.slots()) {
++            if (equipmentSlotGroup.test(slot)) {
++                return true;
++            }
++        }
++        return false;
++        // Pufferfish end
+     }
+ 
+     public boolean isPrimaryItem(ItemStack stack) {

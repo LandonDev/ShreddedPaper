@@ -1,0 +1,50 @@
+--- a/net/minecraft/world/level/BlockGetter.java
++++ b/net/minecraft/world/level/BlockGetter.java
+@@ -210,7 +_,13 @@
+     }
+ 
+     static boolean forEachBlockIntersectedBetween(Vec3 from, Vec3 to, AABB boundingBox, BlockGetter.BlockStepVisitor visitor) {
++        return forEachBlockIntersectedBetween(from, to, boundingBox, new LongOpenHashSet(), visitor);
++    }
++
++    // Pufferfish start - allow scratch set reuse for hot block-intersection paths
++    static boolean forEachBlockIntersectedBetween(Vec3 from, Vec3 to, AABB boundingBox, LongSet traversedBlocks, BlockGetter.BlockStepVisitor visitor) {
+         Vec3 vec3 = to.subtract(from);
++        traversedBlocks.clear();
+         if (vec3.lengthSqr() < Mth.square(1.0E-5F)) {
+             for (BlockPos blockPos : BlockPos.betweenClosed(boundingBox)) {
+                 if (!visitor.visit(blockPos, 0)) {
+@@ -220,22 +_,20 @@
+ 
+             return true;
+         } else {
+-            LongSet set = new LongOpenHashSet();
+-
+             for (BlockPos blockPos1 : BlockPos.betweenCornersInDirection(boundingBox.move(vec3.scale(-1.0)), vec3)) {
+                 if (!visitor.visit(blockPos1, 0)) {
+                     return false;
+                 }
+ 
+-                set.add(blockPos1.asLong());
++                traversedBlocks.add(blockPos1.asLong());
+             }
+ 
+-            int i = addCollisionsAlongTravel(set, vec3, boundingBox, visitor);
++            int i = addCollisionsAlongTravel(traversedBlocks, vec3, boundingBox, visitor);
+             if (i < 0) {
+                 return false;
+             } else {
+                 for (BlockPos blockPos2 : BlockPos.betweenCornersInDirection(boundingBox, vec3)) {
+-                    if (set.add(blockPos2.asLong()) && !visitor.visit(blockPos2, i + 1)) {
++                    if (traversedBlocks.add(blockPos2.asLong()) && !visitor.visit(blockPos2, i + 1)) {
+                         return false;
+                     }
+                 }
+@@ -244,6 +_,7 @@
+             }
+         }
+     }
++    // Pufferfish end - allow scratch set reuse for hot block-intersection paths
+ 
+     private static int addCollisionsAlongTravel(LongSet output, Vec3 travelVector, AABB boundingBox, BlockGetter.BlockStepVisitor stepVisitor) {
+         double xsize = boundingBox.getXsize();

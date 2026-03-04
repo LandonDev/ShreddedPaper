@@ -91,7 +91,16 @@ public class ShreddedPaperConfigurationLoader {
     }
 
     private static void transformLegacyConfig(ConfigurationNode node, ShreddedPaperConfiguration config) {
-        // getAndRemove(node, "oldValue.oldie", value -> config.newSection.newValue.newie = value.getString());
+        // ShreddedPaper start - legacy config migration
+        // `optimizations.purge-stale-tickets-frequency` was replaced by `tick-optimizations.ticket-purge-interval`.
+        // Only migrate if the new key is missing.
+        if (node.node("tick-optimizations", "ticket-purge-interval").virtual()) {
+            ConfigurationNode old = node.node("optimizations", "purge-stale-tickets-frequency");
+            if (!old.virtual() && config.tickOptimizations != null) {
+                config.tickOptimizations.ticketPurgeInterval = Math.max(1, old.getInt());
+            }
+        }
+        // ShreddedPaper end - legacy config migration
     }
 
     private static void getAndRemove(ConfigurationNode node, String key, ExceptionableConsumer<ConfigurationNode> consumer) {

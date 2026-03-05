@@ -184,7 +184,7 @@ public class ShreddedPaperChunkTicker {
     }
 
     private void _tickSpawningChunk(final ServerLevel world, final LevelChunk levelChunk, final long timeInhabited, final List<MobCategory> filteredSpawningCategories, final NaturalSpawner.SpawnState spawnState) {
-        if (!world.chunkSource.chunkMap.isChunkNearPlayer(world.chunkSource.chunkMap, levelChunk.getPos(), levelChunk)) {
+        if (!world.chunkSource.chunkMap.isChunkNearPlayer(levelChunk.getPos(), levelChunk)) {
             return;
         }
 

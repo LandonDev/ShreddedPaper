@@ -42,10 +42,11 @@
      private ServerPlayer.@Nullable RespawnConfig respawnConfig;
      private final TextFilter textFilter;
      private boolean textFilteringEnabled;
-@@ -403,6 +_,12 @@
+@@ -403,6 +_,13 @@
      private int containerCounter;
      public boolean wonGame;
      private int containerUpdateDelay; // Paper - Configurable container update tick rate
++    private int pufferfish$ticksSinceContainerFullCompare; // ShreddedPaper - keep full compare cadence tied to real ticks, not container update delay
 +    // Pufferfish start - avoid per-tick full inventory scan for map updates
 +    private final IntArrayList pufferfish$mapSlotIndexes = new IntArrayList();
 +    private int pufferfish$lastMapSlotScanInventoryChangeCount = Integer.MIN_VALUE;
@@ -55,6 +56,14 @@
      public long loginTime; // Paper - Replace OfflinePlayer#getLastPlayed
      public int patrolSpawnDelay; // Paper - Pillager patrol spawn settings and per player options
      // Paper start - cancellable death event
+@@ -432,6 +_,7 @@
+     // CraftBukkit end
+     public boolean isRealPlayer; // Paper
+     public com.destroystokyo.paper.event.entity.@Nullable PlayerNaturallySpawnCreaturesEvent playerNaturallySpawnedEvent; // Paper - PlayerNaturallySpawnCreaturesEvent
++    public double playerNaturallySpawnedEventSpawnRangeSquared; // ShreddedPaper - cache spawn radius squared for chunk filtering hot path
+     public org.bukkit.event.player.PlayerQuitEvent.@Nullable QuitReason quitReason = null; // Paper - Add API for quit reason; there are a lot of changes to do if we change all methods leading to the event
+     private boolean tpsBar = false; // Purpur - Implement TPSBar
+     private boolean compassBar = false; // Purpur - Add compass command
 @@ -637,12 +_,15 @@
          if (!optional.isEmpty()) {
              ServerLevel level = this.level().getServer().getLevel(optional.get());
@@ -71,6 +80,46 @@
              } else {
                  LOGGER.warn("Trying to load ender pearl without level ({}) being loaded, skipping", optional.get());
              }
+@@ -736,13 +_,36 @@
+         }
+ 
+         // Paper start - Configurable container update tick rate
+-        if (--this.containerUpdateDelay <= 0) {
+-            this.containerMenu.broadcastChanges();
++        this.pufferfish$ticksSinceContainerFullCompare++;
++        final io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.TickOptimizations tickOptimizations =
++            io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().tickOptimizations;
++        boolean chestFastLaneEligible = tickOptimizations.genericChestFastLane && pufferfish$isSimpleGenericChestMenu(this.containerMenu);
++        boolean interactionPending = this.containerMenu.pufferfish$hasPendingInteraction();
++        if (!interactionPending) {
++            this.containerUpdateDelay--;
++        }
++        if (interactionPending || this.containerUpdateDelay <= 0) {
++            int fullCompareInterval = chestFastLaneEligible
++                ? Math.max(1, tickOptimizations.genericChestFullCompareIntervalTicks)
++                : Math.max(1, tickOptimizations.containerFullCompareIntervalTicks);
++            boolean forceFullCompare = this.pufferfish$ticksSinceContainerFullCompare >= fullCompareInterval;
++            if (forceFullCompare) {
++                this.pufferfish$ticksSinceContainerFullCompare = 0;
++            }
++
++            this.containerMenu.pufferfish$broadcastChanges(forceFullCompare);
+             // Broadcast equipment and crafting slots when the player is in a container, fixes MC-297508
+             if (this.containerMenu != this.inventoryMenu) {
+                 this.inventoryMenu.broadcastNonContainerSlotChanges();
+             }
+-            this.containerUpdateDelay = this.level().paperConfig().tickRates.containerUpdate;
++
++            // ShreddedPaper start - coalesced generic chest fast lane
++            int delay = this.level().paperConfig().tickRates.containerUpdate;
++            if (chestFastLaneEligible) {
++                delay = Math.max(delay, Math.max(1, tickOptimizations.genericChestBroadcastIntervalTicks));
++            }
++            this.containerUpdateDelay = delay;
++            // ShreddedPaper end - coalesced generic chest fast lane
+         }
+         // Paper end - Configurable container update tick rate
+         if (this.containerMenu != this.inventoryMenu && (this.isImmobile() || !this.containerMenu.stillValid(this))) { // Paper - Prevent opening inventories when frozen
 @@ -752,9 +_,11 @@
  
          Entity camera = this.getCamera();
@@ -84,6 +133,19 @@
                  if (this.wantsToStopRiding()) {
                      this.setCamera(this);
                  }
+@@ -783,6 +_,12 @@
+         // Purpur end - Ridables
+     }
+ 
++    // ShreddedPaper start - helper method for custom GUI detection
++    private static boolean pufferfish$isSimpleGenericChestMenu(net.minecraft.world.inventory.AbstractContainerMenu menu) {
++        return menu instanceof net.minecraft.world.inventory.ChestMenu chestMenu && chestMenu.pufferfish$isSimpleContainerBacked();
++    }
++    // ShreddedPaper end - helper method for custom GUI detection
++
+     private void updatePlayerAttributes() {
+         AttributeInstance attribute = this.getAttribute(Attributes.BLOCK_INTERACTION_RANGE);
+         if (attribute != null) {
 @@ -837,12 +_,7 @@
                  }
              }
@@ -300,6 +362,29 @@
      }
  
      public void showEndCredits() {
+@@ -2089,12 +_,22 @@
+ 
+     @Override
+     public void awardStat(Stat<?> stat, int amount) {
++        // ShreddedPaper start - optionally disable statistics entirely
++        if (io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().vanillaFeatures.disableStatistics) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable statistics entirely
+         this.stats.increment(this, stat, amount);
+         this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, scoreAccess -> scoreAccess.add(amount)); // CraftBukkit - Get our scores instead
+     }
+ 
+     @Override
+     public void resetStat(Stat<?> stat) {
++        // ShreddedPaper start - optionally disable statistics entirely
++        if (io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().vanillaFeatures.disableStatistics) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable statistics entirely
+         this.stats.setValue(this, stat, 0);
+         this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, ScoreAccess::reset); // CraftBukkit - Get our scores instead
+     }
 @@ -2655,6 +_,7 @@
      }
  

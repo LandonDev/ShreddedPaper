@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/inventory/ChestMenu.java
++++ b/net/minecraft/world/inventory/ChestMenu.java
+@@ -158,6 +_,12 @@
+         return this.container;
+     }
+ 
++    // ShreddedPaper start - classify plugin/simple chest menus for fast-lane coalescing
++    public boolean pufferfish$isSimpleContainerBacked() {
++        return this.container instanceof SimpleContainer;
++    }
++    // ShreddedPaper end
++
+     public int getRowCount() {
+         return this.containerRows;
+     }

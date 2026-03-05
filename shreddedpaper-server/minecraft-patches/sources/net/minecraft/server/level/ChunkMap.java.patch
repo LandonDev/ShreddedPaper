@@ -79,31 +79,58 @@
          ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().chunkHolderManager.autoSave(); // Paper - rewrite chunk system
      }
  
-@@ -708,7 +_,7 @@
+@@ -708,7 +_,16 @@
      }
  
      // Paper start - optimise chunk tick iteration
 -    private boolean isChunkNearPlayer(final ChunkMap chunkMap, final ChunkPos chunkPos, final LevelChunk levelChunk) {
-+    public boolean isChunkNearPlayer(final ChunkMap chunkMap, final ChunkPos chunkPos, final LevelChunk levelChunk) { // ShreddedPaper - make public
++    private boolean pufferfish$skipChunkNearPlayerChecks; // ShreddedPaper - fast path when all players use default spawn range
++
++    void pufferfish$setSkipChunkNearPlayerChecks(final boolean skip) {
++        this.pufferfish$skipChunkNearPlayerChecks = skip;
++    }
++
++    public boolean isChunkNearPlayer(final ChunkPos chunkPos, final LevelChunk levelChunk) { // ShreddedPaper - make public
++        if (this.pufferfish$skipChunkNearPlayerChecks) {
++            return true;
++        }
          final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData chunkData = ((ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkSystemLevelChunk)levelChunk).moonrise$getChunkHolder().holderData;
          final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk nearbyPlayers = chunkData.nearbyPlayers;
          if (nearbyPlayers == null) {
-@@ -728,6 +_,7 @@
+@@ -725,17 +_,21 @@
  
-         Objects.checkFromIndexSize(0, len, raw.length);
-         for (int i = 0; i < len; ++i) {
-+            try { // ShreddedPaper - concurrent modification
-             // Paper start - PlayerNaturallySpawnCreaturesEvent
-             com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event = raw[i].playerNaturallySpawnedEvent;
-             if (event == null || event.isCancelled()) {
-@@ -738,31 +_,34 @@
-                 // Paper end - PlayerNaturallySpawnCreaturesEvent
+         final ServerPlayer[] raw = players.getRawDataUnchecked();
+         final int len = players.size();
+-
+-        Objects.checkFromIndexSize(0, len, raw.length);
+-        for (int i = 0; i < len; ++i) {
+-            // Paper start - PlayerNaturallySpawnCreaturesEvent
+-            com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event = raw[i].playerNaturallySpawnedEvent;
+-            if (event == null || event.isCancelled()) {
+-                continue;
+-            }
+-            double blockRange = (double) ((event.getSpawnRadius() << 4) * (event.getSpawnRadius() << 4));
+-            if (chunkMap.playerIsCloseEnoughForSpawning(raw[i], chunkPos, blockRange)) {
+-                // Paper end - PlayerNaturallySpawnCreaturesEvent
++        final double chunkCenterX = SectionPos.sectionToBlockCoord(chunkPos.x, 8);
++        final double chunkCenterZ = SectionPos.sectionToBlockCoord(chunkPos.z, 8);
++
++        for (int i = 0, max = Math.min(len, raw.length); i < max; ++i) {
++            final ServerPlayer player = raw[i];
++            if (player == null) {
++                continue;
++            }
++
++            final double blockRangeSquared = player.playerNaturallySpawnedEventSpawnRangeSquared;
++            if (blockRangeSquared <= 0.0D) {
++                continue;
++            }
++
++            if (isPlayerCloseEnoughForSpawning(player, chunkCenterX, chunkCenterZ, blockRangeSquared)) {
                  return true;
              }
-+            } catch (IndexOutOfBoundsException | NullPointerException ignored) {} // ShreddedPaper - concurrent modification
          }
- 
-         return false;
+@@ -744,25 +_,27 @@
      }
      // Paper end - optimise chunk tick iteration
  
@@ -150,42 +177,110 @@
  
      void forEachBlockTickingChunk(Consumer<LevelChunk> action) {
          this.distanceManager.forEachEntityTickingChunk(chunkPos -> {
-@@ -820,7 +_,9 @@
+@@ -805,8 +_,6 @@
+     }
  
-         Objects.checkFromIndexSize(0, len, raw.length);
-         for (int i = 0; i < len; ++i) {
-+            try { // ShreddedPaper - concurrent modification
+     private boolean anyPlayerCloseEnoughForSpawningInternal(ChunkPos chunkPos, boolean reducedRange) {
+-        double blockRange; // Paper - use from event
+-        // Spigot end
+         // Paper start - chunk tick iteration optimisation
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getNearbyPlayers().getPlayers(
+             chunkPos, ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE
+@@ -817,20 +_,26 @@
+ 
+         final ServerPlayer[] raw = players.getRawDataUnchecked();
+         final int len = players.size();
++        final double chunkCenterX = SectionPos.sectionToBlockCoord(chunkPos.x, 8);
++        final double chunkCenterZ = SectionPos.sectionToBlockCoord(chunkPos.z, 8);
+ 
+-        Objects.checkFromIndexSize(0, len, raw.length);
+-        for (int i = 0; i < len; ++i) {
++        for (int i = 0, max = Math.min(len, raw.length); i < max; ++i) {
              final ServerPlayer serverPlayer = raw[i];
-+            if (serverPlayer == null) continue; // ShreddedPaper - concurrent modification
-             // Paper start - PlayerNaturallySpawnCreaturesEvent
-             com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event;
-             blockRange = 16384.0D;
-@@ -833,6 +_,7 @@
-                 // Paper end - PlayerNaturallySpawnCreaturesEvent
+-            // Paper start - PlayerNaturallySpawnCreaturesEvent
+-            com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event;
+-            blockRange = 16384.0D;
+-            if (reducedRange) {
+-                event = serverPlayer.playerNaturallySpawnedEvent;
+-                if (event == null || event.isCancelled()) continue;
+-                blockRange = (double) ((event.getSpawnRadius() << 4) * (event.getSpawnRadius() << 4));
+-            }
+-            if (this.playerIsCloseEnoughForSpawning(serverPlayer, chunkPos, blockRange)) {
+-                // Paper end - PlayerNaturallySpawnCreaturesEvent
++            if (serverPlayer == null) {
++                continue;
++            }
++
++            final double blockRangeSquared;
++            if (!reducedRange) {
++                blockRangeSquared = 16384.0D; // 8 chunks in blocks squared
++            } else {
++                blockRangeSquared = serverPlayer.playerNaturallySpawnedEventSpawnRangeSquared;
++                if (blockRangeSquared <= 0.0D) {
++                    continue;
++                }
++            }
++
++            if (isPlayerCloseEnoughForSpawning(serverPlayer, chunkCenterX, chunkCenterZ, blockRangeSquared)) {
                  return true;
              }
-+            } catch (IndexOutOfBoundsException ignored) {} // ShreddedPaper - concurrent modification
          }
+@@ -852,11 +_,15 @@
  
-         return false;
-@@ -855,7 +_,9 @@
+         final ServerPlayer[] raw = players.getRawDataUnchecked();
+         final int len = players.size();
++        final double chunkCenterX = SectionPos.sectionToBlockCoord(chunkPos.x, 8);
++        final double chunkCenterZ = SectionPos.sectionToBlockCoord(chunkPos.z, 8);
  
-         Objects.checkFromIndexSize(0, len, raw.length);
-         for (int i = 0; i < len; ++i) {
-+            try { // ShreddedPaper - concurrent modification
+-        Objects.checkFromIndexSize(0, len, raw.length);
+-        for (int i = 0; i < len; ++i) {
++        for (int i = 0, max = Math.min(len, raw.length); i < max; ++i) {
              final ServerPlayer player = raw[i];
-+            if (player == null) continue; // ShreddedPaper - concurrent modification
-             if (this.playerIsCloseEnoughForSpawning(player, chunkPos, 16384.0D)) { // Spigot
+-            if (this.playerIsCloseEnoughForSpawning(player, chunkPos, 16384.0D)) { // Spigot
++            if (player == null) {
++                continue;
++            }
++            if (isPlayerCloseEnoughForSpawning(player, chunkCenterX, chunkCenterZ, 16384.0D)) { // Spigot
                  if (ret == null) {
                      ret = new ArrayList<>(len - i);
-@@ -864,6 +_,7 @@
                      ret.add(player);
-                 }
-             }
-+            } catch (IndexOutOfBoundsException ignored) {} // ShreddedPaper - concurrent modification
-         }
+@@ -871,12 +_,9 @@
+     }
  
-         return ret == null ? new ArrayList<>() : ret;
+     public boolean playerIsCloseEnoughForSpawning(ServerPlayer player, ChunkPos chunkPos, double range) { // Spigot // Paper - chunk tick iteration optimisation - public
+-        if (player.isSpectator()) {
+-            return false;
+-        } else {
+-            double d = euclideanDistanceSquared(chunkPos, player.position());
+-            return d < range; // Spigot
+-        }
++        final double chunkCenterX = SectionPos.sectionToBlockCoord(chunkPos.x, 8);
++        final double chunkCenterZ = SectionPos.sectionToBlockCoord(chunkPos.z, 8);
++        return isPlayerCloseEnoughForSpawning(player, chunkCenterX, chunkCenterZ, range); // Spigot
+     }
+ 
+     private boolean playerIsCloseEnoughTo(ServerPlayer player, Vec3 pos, int radius) {
+@@ -888,12 +_,14 @@
+         }
+     }
+ 
+-    private static double euclideanDistanceSquared(ChunkPos chunkPos, Vec3 pos) {
+-        double d = SectionPos.sectionToBlockCoord(chunkPos.x, 8);
+-        double d1 = SectionPos.sectionToBlockCoord(chunkPos.z, 8);
+-        double d2 = d - pos.x;
+-        double d3 = d1 - pos.z;
+-        return d2 * d2 + d3 * d3;
++    private static boolean isPlayerCloseEnoughForSpawning(ServerPlayer player, double chunkCenterX, double chunkCenterZ, double rangeSquared) {
++        if (player.isSpectator()) {
++            return false;
++        }
++
++        double d2 = chunkCenterX - player.getX();
++        double d3 = chunkCenterZ - player.getZ();
++        return d2 * d2 + d3 * d3 < rangeSquared;
+     }
+ 
+     private boolean skipPlayer(ServerPlayer player) {
 @@ -985,9 +_,9 @@
      public void addEntity(Entity entity) {
          org.spigotmc.AsyncCatcher.catchOp("entity track"); // Spigot

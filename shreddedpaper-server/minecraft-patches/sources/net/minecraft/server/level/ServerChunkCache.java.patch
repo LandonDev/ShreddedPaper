@@ -164,7 +164,7 @@
          if ((this.spawnFriendlies || this.spawnEnemies) && this.level.paperConfig().entities.spawning.perPlayerMobSpawns) { // don't count mobs when animals and monsters are disabled
              // re-set mob counts
              for (ServerPlayer player : this.level.players) {
-@@ -551,11 +_,13 @@
+@@ -551,56 +_,89 @@
          } else {
              spawnState = NaturalSpawner.createState(naturalSpawnChunkCount, this.level.getAllEntities(), this::getFullChunk, !this.level.paperConfig().entities.spawning.perPlayerMobSpawns ? new LocalMobCapCalculator(this.chunkMap) : null, false);
          }
@@ -172,13 +172,48 @@
          // Paper end - Optional per player mob spawns
          this.lastSpawnState = spawnState;
          boolean flag = this.level.getGameRules().get(GameRules.SPAWN_MOBS) && !this.level.players().isEmpty(); // CraftBukkit
++        this.chunkMap.pufferfish$setSkipChunkNearPlayerChecks(false); // ShreddedPaper - reset per tick
          int i = this.level.getGameRules().get(GameRules.RANDOM_TICK_SPEED);
          List<MobCategory> filteredSpawningCategories;
 +        if (spawnState != null) { // ShreddedPaper - only create NaturalSpawner if we'll use it
          if (flag && (this.spawnEnemies || this.spawnFriendlies)) { // Paper
              // Paper start - PlayerNaturallySpawnCreaturesEvent
++            final boolean hasSpawnCreatureEventListeners = com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent.getHandlerList().getRegisteredListeners().length > 0;
++            boolean canSkipChunkNearPlayerChecks = true;
              for (ServerPlayer entityPlayer : this.level.players()) {
-@@ -570,37 +_,42 @@
+                 int chunkRange = Math.min(level.spigotConfig.mobSpawnRange, entityPlayer.getBukkitEntity().getViewDistance());
+                 chunkRange = Math.min(chunkRange, 8);
+-                entityPlayer.playerNaturallySpawnedEvent = new com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent(entityPlayer.getBukkitEntity(), (byte) chunkRange);
+-                entityPlayer.playerNaturallySpawnedEvent.callEvent();
++                if (hasSpawnCreatureEventListeners) {
++                    entityPlayer.playerNaturallySpawnedEvent = new com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent(entityPlayer.getBukkitEntity(), (byte) chunkRange);
++                    entityPlayer.playerNaturallySpawnedEvent.callEvent();
++                    if (entityPlayer.playerNaturallySpawnedEvent.isCancelled()) {
++                        entityPlayer.playerNaturallySpawnedEventSpawnRangeSquared = -1.0D;
++                        canSkipChunkNearPlayerChecks = false;
++                        continue;
++                    }
++                    chunkRange = entityPlayer.playerNaturallySpawnedEvent.getSpawnRadius();
++                } else {
++                    entityPlayer.playerNaturallySpawnedEvent = null;
++                }
++
++                if (entityPlayer.isSpectator()) {
++                    entityPlayer.playerNaturallySpawnedEventSpawnRangeSquared = -1.0D;
++                    canSkipChunkNearPlayerChecks = false;
++                    continue;
++                }
++
++                final int spawnRadius = chunkRange;
++                entityPlayer.playerNaturallySpawnedEventSpawnRangeSquared = (double)((spawnRadius << 4) * (spawnRadius << 4));
++                if (spawnRadius != ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE) {
++                    canSkipChunkNearPlayerChecks = false;
++                }
+             }
++            this.chunkMap.pufferfish$setSkipChunkNearPlayerChecks(canSkipChunkNearPlayerChecks);
+             // Paper end - PlayerNaturallySpawnCreaturesEvent
+             boolean flag1 = this.level.ticksPerSpawnCategory.getLong(org.bukkit.entity.SpawnCategory.ANIMAL) != 0L && this.level.getGameTime() % this.level.ticksPerSpawnCategory.getLong(org.bukkit.entity.SpawnCategory.ANIMAL) == 0L; // CraftBukkit
+             filteredSpawningCategories = NaturalSpawner.getFilteredSpawningCategories(spawnState, this.spawnFriendlies, this.spawnEnemies, flag1, this.level); // CraftBukkit
          } else {
              filteredSpawningCategories = List.of();
          }

@@ -1,0 +1,102 @@
+--- a/net/minecraft/core/component/PatchedDataComponentMap.java
++++ b/net/minecraft/core/component/PatchedDataComponentMap.java
+@@ -18,6 +_,10 @@
+     private final DataComponentMap prototype;
+     private Reference2ObjectMap<DataComponentType<?>, Optional<?>> patch;
+     private boolean copyOnWrite;
++    // ShreddedPaper start - cache hash codes
++    private int cachedHashCode = 0;
++    private boolean hashCodeValid = false;
++    // ShreddedPaper end
+ 
+     public PatchedDataComponentMap(DataComponentMap prototype) {
+         this(prototype, Reference2ObjectMaps.emptyMap(), true);
+@@ -67,6 +_,7 @@
+ 
+     public <T> @Nullable T set(DataComponentType<T> component, @Nullable T value) {
+         this.ensureMapOwnership();
++        this.hashCodeValid = false; // ShreddedPaper - invalidate hash on modification
+         T object = this.prototype.get(component);
+         Optional<T> optional;
+         if (Objects.equals(value, object)) {
+@@ -84,6 +_,7 @@
+ 
+     public <T> @Nullable T remove(DataComponentType<? extends T> component) {
+         this.ensureMapOwnership();
++        this.hashCodeValid = false; // ShreddedPaper - invalidate hash on modification
+         T object = this.prototype.get(component);
+         Optional<? extends T> optional;
+         if (object != null) {
+@@ -97,6 +_,7 @@
+ 
+     public void applyPatch(DataComponentPatch patch) {
+         this.ensureMapOwnership();
++        this.hashCodeValid = false; // ShreddedPaper - invalidate hash on modification
+ 
+         for (Entry<DataComponentType<?>, Optional<?>> entry : Reference2ObjectMaps.fastIterable(patch.map)) {
+             this.applyPatch(entry.getKey(), entry.getValue());
+@@ -121,11 +_,13 @@
+     public void restorePatch(DataComponentPatch patch) {
+         this.ensureMapOwnership();
+         this.patch.clear();
++        this.hashCodeValid = false; // ShreddedPaper - invalidate hash on modification
+         this.patch.putAll(patch.map);
+     }
+ 
+     public void clearPatch() {
+         this.ensureMapOwnership();
++        this.hashCodeValid = false; // ShreddedPaper - invalidate hash on modification
+         this.patch.clear();
+     }
+ 
+@@ -133,6 +_,7 @@
+         for (TypedDataComponent<?> typedDataComponent : map) {
+             typedDataComponent.applyTo(this);
+         }
++        this.hashCodeValid = false; // ShreddedPaper - invalidate hash on modification
+     }
+ 
+     private void ensureMapOwnership() {
+@@ -218,21 +_,37 @@
+         return new PatchedDataComponentMap(this.prototype, this.patch, true);
+     }
+ 
++    // ShreddedPaper start - fast path for shared copy-on-write backing maps
++    public boolean pufferfish$hasEquivalentBacking(PatchedDataComponentMap other) {
++        return this == other || (this.prototype == other.prototype && this.patch == other.patch);
++    }
++    // ShreddedPaper end
++
+     public DataComponentMap toImmutableMap() {
+         return (DataComponentMap)(this.patch.isEmpty() ? this.prototype : this.copy());
+     }
+ 
+     @Override
+     public boolean equals(Object other) {
+-        return this == other
+-            || other instanceof PatchedDataComponentMap patchedDataComponentMap
+-                && this.prototype.equals(patchedDataComponentMap.prototype)
+-                && this.patch.equals(patchedDataComponentMap.patch);
++        // ShreddedPaper start - use cached hash for fast rejection
++        if (this == other) return true;
++        if (!(other instanceof PatchedDataComponentMap that)) return false;
++        if (this.hashCodeValid && that.hashCodeValid && this.cachedHashCode != that.cachedHashCode) {
++            return false;
++        }
++        return this.prototype.equals(that.prototype) && this.patch.equals(that.patch);
++        // ShreddedPaper end
+     }
+ 
+     @Override
+     public int hashCode() {
+-        return this.prototype.hashCode() + this.patch.hashCode() * 31;
++        // ShreddedPaper start - cache hash code
++        if (!this.hashCodeValid) {
++            this.cachedHashCode = this.prototype.hashCode() + this.patch.hashCode() * 31;
++            this.hashCodeValid = true;
++        }
++        return this.cachedHashCode;
++        // ShreddedPaper end
+     }
+ 
+     @Override

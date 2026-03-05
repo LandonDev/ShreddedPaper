@@ -118,3 +118,46 @@
              // CraftBukkit end
  
              return interactionResult;
+@@ -904,8 +_,28 @@
+     }
+ 
+     public static boolean isSameItemSameComponents(ItemStack stack, ItemStack other) {
+-        return stack.is(other.getItem()) && (stack.isEmpty() && other.isEmpty() || Objects.equals(stack.components, other.components));
+-    }
++        // ShreddedPaper start - optimize component comparison with reference equality fast-path
++        if (!stack.is(other.getItem())) return false;
++        if (stack.isEmpty() && other.isEmpty()) return true;
++        if (stack.components == other.components) return true;
++        if (stack.components.pufferfish$hasEquivalentBacking(other.components)) return true;
++        return Objects.equals(stack.components, other.components);
++        // ShreddedPaper end
++    }
++
++    // ShreddedPaper start - cheap container sync comparison with periodic full validation
++    public static boolean pufferfish$fastMatchesForContainerSync(ItemStack stack, ItemStack other) {
++        if (stack == other) return true;
++        if (stack.getCount() != other.getCount()) return false;
++        if (!stack.is(other.getItem())) return false;
++        if (stack.isEmpty() && other.isEmpty()) return true;
++        if (stack.components == other.components) return true;
++        if (stack.components.pufferfish$hasEquivalentBacking(other.components)) return true;
++
++        // Treat all remaining cases as changed and let periodic full compares reconcile.
++        return false;
++    }
++    // ShreddedPaper end
+ 
+     public static boolean matchesIgnoringComponents(ItemStack stack, ItemStack other, Predicate<DataComponentType<?>> ignoreType) {
+         if (stack == other) {
+@@ -1271,6 +_,11 @@
+     }
+ 
+     public void enchant(Holder<Enchantment> enchantment, int level) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().vanillaFeatures.disableEnchantments) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         EnchantmentHelper.updateEnchantments(this, mutable -> mutable.upgrade(enchantment, level));
+     }
+ 

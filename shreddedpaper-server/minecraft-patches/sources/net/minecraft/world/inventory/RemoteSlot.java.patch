@@ -1,0 +1,14 @@
+--- a/net/minecraft/world/inventory/RemoteSlot.java
++++ b/net/minecraft/world/inventory/RemoteSlot.java
+@@ -51,7 +_,10 @@
+         @Override
+         public boolean matches(ItemStack stack) {
+             if (this.remoteStack != null) {
+-                return ItemStack.matches(this.remoteStack, stack);
++                // Avoid deep component equality in hot container sync paths when enabled.
++                return io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().tickOptimizations.containerFastBroadcast
++                    ? ItemStack.pufferfish$fastMatchesForContainerSync(this.remoteStack, stack)
++                    : ItemStack.matches(this.remoteStack, stack);
+             } else if (this.remoteHash != null && this.remoteHash.matches(stack, this.hasher)) {
+                 this.remoteStack = stack.copy();
+                 return true;

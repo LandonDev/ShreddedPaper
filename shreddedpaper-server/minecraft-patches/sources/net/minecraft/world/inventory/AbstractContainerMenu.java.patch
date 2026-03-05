@@ -1,0 +1,281 @@
+--- a/net/minecraft/world/inventory/AbstractContainerMenu.java
++++ b/net/minecraft/world/inventory/AbstractContainerMenu.java
+@@ -1,6 +_,5 @@
+ package net.minecraft.world.inventory;
+ 
+-import com.google.common.base.Suppliers;
+ import com.google.common.collect.HashBasedTable;
+ import com.google.common.collect.Lists;
+ import com.google.common.collect.Sets;
+@@ -63,6 +_,14 @@
+     private final List<ContainerListener> containerListeners = Lists.newArrayList();
+     private @Nullable ContainerSynchronizer synchronizer;
+     private boolean suppressRemoteUpdates;
++    // ShreddedPaper start - dirty-slot container sync
++    private final IntList pufferfish$dirtySlotIndexes = new IntArrayList();
++    private boolean[] pufferfish$dirtySlotFlags = new boolean[0];
++    private final java.util.IdentityHashMap<Container, IntList> pufferfish$containerSlotLookup = new java.util.IdentityHashMap<>();
++    private boolean pufferfish$carriedDirty = true;
++    private int pufferfish$lastAuthoritativeFullScanTick = Integer.MIN_VALUE;
++    private boolean pufferfish$interactionDirty;
++    // ShreddedPaper end - dirty-slot container sync
+     @Nullable protected ItemStack activeQuickItem = null; // Purpur - Anvil API
+     // CraftBukkit start
+     public boolean checkReachable = true;
+@@ -155,6 +_,11 @@
+         this.slots.add(slot);
+         this.lastSlots.add(ItemStack.EMPTY);
+         this.remoteSlots.add(this.synchronizer != null ? this.synchronizer.createSlot() : RemoteSlot.PLACEHOLDER);
++        // ShreddedPaper start - track slot ownership and mark dirty for event-driven broadcasts
++        this.pufferfish$ensureDirtyCapacity(this.slots.size());
++        this.pufferfish$containerSlotLookup.computeIfAbsent(slot.container, ignored -> new IntArrayList()).add(slot.index);
++        this.pufferfish$markSlotDirty(slot.index);
++        // ShreddedPaper end - track slot ownership and mark dirty for event-driven broadcasts
+         return slot;
+     }
+ 
+@@ -181,6 +_,7 @@
+         this.synchronizer = synchronizer;
+         this.remoteCarried = synchronizer.createSlot();
+         this.remoteSlots.replaceAll(remoteSlot -> synchronizer.createSlot());
++        this.pufferfish$markAllSlotsDirty();
+         this.sendAllDataToRemote();
+     }
+ 
+@@ -239,6 +_,7 @@
+         if (this.synchronizer != null) {
+             this.synchronizer.sendCarriedChange(this, carried.copy());
+         }
++        this.pufferfish$carriedDirty = false;
+     }
+     // CraftBukkit end
+ 
+@@ -257,14 +_,7 @@
+     }
+ 
+     public void broadcastChanges() {
+-        for (int i = 0; i < this.slots.size(); i++) {
+-            ItemStack item = this.slots.get(i).getItem();
+-            Supplier<ItemStack> supplier = Suppliers.memoize(item::copy);
+-            this.triggerSlotListeners(i, item, supplier);
+-            this.synchronizeSlotToRemote(i, item, supplier);
+-        }
+-
+-        this.synchronizeCarriedToRemote();
++        this.pufferfish$broadcastChanges(false);
+ 
+         for (int i = 0; i < this.dataSlots.size(); i++) {
+             DataSlot dataSlot = this.dataSlots.get(i);
+@@ -277,6 +_,163 @@
+         }
+     }
+ 
++    // ShreddedPaper start - 1.8-style two-phase inventory sync + dirty-slot fast path
++    public void pufferfish$broadcastChanges(boolean forceFullCompare) {
++        final io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.TickOptimizations config = io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().tickOptimizations;
++        final boolean bypassOptimizedBroadcast = this.pufferfish$shouldBypassOptimizedBroadcast();
++        final boolean fastBroadcast = config.containerFastBroadcast && !bypassOptimizedBroadcast;
++        // When fast broadcast is enabled, avoid deep component equality (`ItemStack.matches`) entirely.
++        // Any backing/component change will be treated as a change and sent immediately.
++        final boolean deepCompareEnabled = !config.containerFastBroadcast;
++        // ShreddedPaper start - bypass optimized broadcast paths for plugin-driven animated GUI menus
++        final boolean dirtyBroadcast = config.containerDirtyBroadcast && !bypassOptimizedBroadcast;
++        // ShreddedPaper end
++        final int fullCompareInterval = Math.max(1, config.containerFullCompareIntervalTicks);
++        final int remoteResyncInterval = Math.max(1, config.containerFullRemoteResyncIntervalTicks);
++        final int dirtyFallbackInterval = Math.max(1, config.containerDirtyFallbackFullscanIntervalTicks);
++        final int currentTick = net.minecraft.server.MinecraftServer.currentTick;
++
++        final boolean runFullCompare = forceFullCompare || !fastBroadcast || currentTick % fullCompareInterval == 0;
++        final boolean runRemoteResync = runFullCompare || !fastBroadcast || currentTick % remoteResyncInterval == 0;
++        final boolean runAuthoritativeFullScan = runFullCompare
++            || !dirtyBroadcast
++            || this.pufferfish$lastAuthoritativeFullScanTick == Integer.MIN_VALUE
++            || currentTick - this.pufferfish$lastAuthoritativeFullScanTick >= dirtyFallbackInterval;
++
++        if (runAuthoritativeFullScan) {
++            this.pufferfish$lastAuthoritativeFullScanTick = currentTick;
++        }
++
++        final boolean fullComparePass = runFullCompare || runAuthoritativeFullScan;
++        final boolean deepComparePass = deepCompareEnabled && fullComparePass;
++        final boolean remoteResyncPass = runRemoteResync || runAuthoritativeFullScan;
++
++        if (runAuthoritativeFullScan) {
++            for (int i = 0; i < this.slots.size(); i++) {
++                this.pufferfish$processSlotSync(i, deepComparePass, remoteResyncPass);
++            }
++            this.pufferfish$clearDirtySlots();
++        } else if (dirtyBroadcast && this.pufferfish$hasDirtySlots()) {
++            for (int i = 0, len = this.pufferfish$dirtySlotIndexes.size(); i < len; i++) {
++                this.pufferfish$processSlotSync(this.pufferfish$dirtySlotIndexes.getInt(i), false, remoteResyncPass);
++            }
++            this.pufferfish$clearDirtySlots();
++        } else if (dirtyBroadcast && remoteResyncPass) {
++            for (int i = 0; i < this.slots.size(); i++) {
++                this.pufferfish$processSlotSync(i, false, true);
++            }
++        } else if (!dirtyBroadcast) {
++            for (int i = 0; i < this.slots.size(); i++) {
++                this.pufferfish$processSlotSync(i, deepComparePass, remoteResyncPass);
++            }
++        }
++
++        if (this.pufferfish$carriedDirty || remoteResyncPass || this.pufferfish$interactionDirty) {
++            this.synchronizeCarriedToRemote();
++            this.pufferfish$carriedDirty = false;
++        }
++
++        this.pufferfish$interactionDirty = false;
++    }
++
++    private void pufferfish$processSlotSync(int slotIndex, boolean deepCompare, boolean runRemoteResync) {
++        ItemStack item = this.slots.get(slotIndex).getItem();
++        ItemStack cached = this.lastSlots.get(slotIndex);
++        boolean localChanged = deepCompare
++            ? !ItemStack.matches(cached, item)
++            : !ItemStack.pufferfish$fastMatchesForContainerSync(cached, item);
++
++        if (localChanged) {
++            ItemStack copy = item.copy();
++            this.lastSlots.set(slotIndex, copy);
++
++            for (ContainerListener listener : this.containerListeners) {
++                listener.slotChanged(this, slotIndex, cached, copy); // Paper - Add PlayerInventorySlotChangeEvent
++            }
++
++            if (!this.suppressRemoteUpdates) {
++                this.remoteSlots.get(slotIndex).force(item);
++                if (this.synchronizer != null) {
++                    this.synchronizer.sendSlotChange(this, slotIndex, copy);
++                }
++            }
++        } else if (runRemoteResync) {
++            this.synchronizeSlotToRemote(slotIndex, item, item::copy);
++        }
++    }
++
++    private void pufferfish$ensureDirtyCapacity(int slotCount) {
++        if (this.pufferfish$dirtySlotFlags.length >= slotCount) {
++            return;
++        }
++        this.pufferfish$dirtySlotFlags = java.util.Arrays.copyOf(this.pufferfish$dirtySlotFlags, slotCount);
++    }
++
++    private void pufferfish$clearDirtySlots() {
++        for (int i = 0, len = this.pufferfish$dirtySlotIndexes.size(); i < len; i++) {
++            int slotIndex = this.pufferfish$dirtySlotIndexes.getInt(i);
++            if (slotIndex >= 0 && slotIndex < this.pufferfish$dirtySlotFlags.length) {
++                this.pufferfish$dirtySlotFlags[slotIndex] = false;
++            }
++        }
++        this.pufferfish$dirtySlotIndexes.clear();
++    }
++
++    private void pufferfish$markAllSlotsDirty() {
++        for (int i = 0; i < this.slots.size(); i++) {
++            this.pufferfish$markSlotDirty(i);
++        }
++        this.pufferfish$carriedDirty = true;
++    }
++
++    public void pufferfish$markSlotDirty(int slotIndex) {
++        if (slotIndex < 0 || slotIndex >= this.slots.size()) {
++            return;
++        }
++        this.pufferfish$ensureDirtyCapacity(this.slots.size());
++        if (!this.pufferfish$dirtySlotFlags[slotIndex]) {
++            this.pufferfish$dirtySlotFlags[slotIndex] = true;
++            this.pufferfish$dirtySlotIndexes.add(slotIndex);
++        }
++    }
++
++    public void pufferfish$markContainerDirty(Container container) {
++        IntList slotIndexes = this.pufferfish$containerSlotLookup.get(container);
++        if (slotIndexes == null) {
++            return;
++        }
++        for (int i = 0, len = slotIndexes.size(); i < len; i++) {
++            this.pufferfish$markSlotDirty(slotIndexes.getInt(i));
++        }
++    }
++
++    public boolean pufferfish$hasDirtySlots() {
++        return !this.pufferfish$dirtySlotIndexes.isEmpty();
++    }
++
++    public void pufferfish$markInteraction() {
++        this.pufferfish$interactionDirty = true;
++        this.pufferfish$carriedDirty = true;
++    }
++
++    public boolean pufferfish$hasPendingInteraction() {
++        return this.pufferfish$interactionDirty;
++    }
++
++    public boolean pufferfish$shouldBypassOptimizedBroadcast() {
++        if (this.menuType == MenuType.GENERIC_9x1
++            || this.menuType == MenuType.GENERIC_9x2
++            || this.menuType == MenuType.GENERIC_9x3
++            || this.menuType == MenuType.GENERIC_9x4
++            || this.menuType == MenuType.GENERIC_9x5
++            || this.menuType == MenuType.GENERIC_9x6) {
++            return true;
++        }
++        // Non-vanilla menu classes are typically wrapper/plugin-driven and need immediate frame sync.
++        return !this.getClass().getName().startsWith("net.minecraft.world.inventory.");
++    }
++    // ShreddedPaper end - 1.8-style two-phase inventory sync + dirty-slot fast path
++
+     public void broadcastFullState() {
+         for (int i = 0; i < this.slots.size(); i++) {
+             ItemStack item = this.slots.get(i).getItem();
+@@ -381,6 +_,7 @@
+     }
+ 
+     public void clicked(int slotIndex, int button, ClickType clickType, Player player) {
++        this.pufferfish$markInteraction();
+         try {
+             this.doClick(slotIndex, button, clickType, player);
+         } catch (Exception var8) {
+@@ -726,20 +_,24 @@
+     }
+ 
+     public void slotsChanged(Container container) {
++        this.pufferfish$markContainerDirty(container);
+         this.broadcastChanges();
+     }
+ 
+     public void setItem(int slotIndex, int stateId, ItemStack stack) {
+         this.getSlot(slotIndex).set(stack);
++        this.pufferfish$markSlotDirty(slotIndex);
+         this.stateId = stateId;
+     }
+ 
+     public void initializeContents(int stateId, List<ItemStack> items, ItemStack carried) {
+         for (int i = 0; i < items.size(); i++) {
+             this.getSlot(i).set(items.get(i));
++            this.pufferfish$markSlotDirty(i);
+         }
+ 
+         this.carried = carried;
++        this.pufferfish$carriedDirty = true;
+         this.stateId = stateId;
+     }
+ 
+@@ -906,6 +_,7 @@
+ 
+     public void setCarried(ItemStack stack) {
+         this.carried = stack;
++        this.pufferfish$carriedDirty = true;
+     }
+ 
+     public ItemStack getCarried() {
+@@ -945,6 +_,7 @@
+                 }
+             }
+         }
++        this.pufferfish$markAllSlotsDirty();
+     }
+ 
+     public OptionalInt findSlot(Container container, int slotIndex) {

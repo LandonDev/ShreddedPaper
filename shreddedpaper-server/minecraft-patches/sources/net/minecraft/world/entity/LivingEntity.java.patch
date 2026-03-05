@@ -9,10 +9,17 @@
                              return;
                          }
                          // Purpur end - Add option to teleport to spawn if outside world border
-@@ -1514,6 +_,13 @@
+@@ -1512,8 +_,19 @@
+                 amount = Float.MAX_VALUE;
+             }
  
++            // ShreddedPaper - ensure mobs keep a 1.8-style hit delay even if plugins reduce max no-damage ticks
++            final int shreddedpaper$effectiveInvulnerableDuration =
++                this instanceof Player ? this.invulnerableDuration : Math.max(this.invulnerableDuration, INVULNERABLE_DURATION);
++
              boolean flag1 = true;
-             if (this.invulnerableTime > (float) this.invulnerableDuration / 2.0F && !damageSource.is(DamageTypeTags.BYPASSES_COOLDOWN)) { // CraftBukkit - restore use of maxNoDamageTicks
+-            if (this.invulnerableTime > (float) this.invulnerableDuration / 2.0F && !damageSource.is(DamageTypeTags.BYPASSES_COOLDOWN)) { // CraftBukkit - restore use of maxNoDamageTicks
++            if (this.invulnerableTime > (float) shreddedpaper$effectiveInvulnerableDuration / 2.0F && !damageSource.is(DamageTypeTags.BYPASSES_COOLDOWN)) { // CraftBukkit - restore use of maxNoDamageTicks
 +                // ShreddedPaper - make hit cooldown behavior consistent for mobs (1.8-style hit delay)
 +                // Vanilla allows higher damage to "pierce" the invulnerability window by applying the delta.
 +                // With modern damage variation this can effectively remove the hit delay for mobs; enforce the delay.
@@ -23,6 +30,15 @@
                  if (amount <= this.lastHurt) {
                      return false;
                  }
+@@ -1542,7 +_,7 @@
+                 }
+                 if (this instanceof ServerPlayer && event.getDamage() == 0 && originAmount == 0) return false; // Paper - revert to vanilla damage - players are not affected by damage that is 0 - skip damage if the vanilla damage is 0 and was not modified by plugins in the event.
+                 this.lastHurt = amount;
+-                this.invulnerableTime = this.invulnerableDuration; // CraftBukkit - restore use of maxNoDamageTicks
++                this.invulnerableTime = shreddedpaper$effectiveInvulnerableDuration; // CraftBukkit - restore use of maxNoDamageTicks
+                 // this.actuallyHurt(level, damageSource, amount);
+                 // CraftBukkit end
+                 this.hurtDuration = 10;
 @@ -2175,10 +_,19 @@
  
              Vec3 vec3 = new Vec3(x, 0.0, z).normalize().scale(strength);
@@ -46,11 +62,10 @@
              );
              Vec3 diff = finalVelocity.subtract(deltaMovement);
              io.papermc.paper.event.entity.EntityKnockbackEvent event = CraftEventFactory.callEntityKnockbackEvent((org.bukkit.craftbukkit.entity.CraftLivingEntity) this.getBukkitEntity(), attacker, attacker, eventCause, strength, diff);
-@@ -2192,6 +_,33 @@
-             // CraftBukkit end
+@@ -2193,6 +_,33 @@
          }
      }
-+
+ 
 +    // ShreddedPaper start - 1.8 style "extra" knockback (sprint/extra KB)
 +    public void knockbackLegacyExtra(
 +        final double addX,
@@ -77,6 +92,18 @@
 +        this.setDeltaMovement(deltaMovement.add(event.getKnockback().getX(), event.getKnockback().getY(), event.getKnockback().getZ()));
 +    }
 +    // ShreddedPaper end
- 
++
      public void indicateDamage(double xDistance, double zDistance) {
      }
+ 
+@@ -2716,7 +_,9 @@
+     @Override
+     public void handleDamageEvent(DamageSource damageSource) {
+         this.walkAnimation.setSpeed(1.5F);
+-        this.invulnerableTime = this.invulnerableDuration; // Paper - configurable invulnerable duration
++        // ShreddedPaper - keep 1.8-style hit delay for mobs even if plugins reduce max no-damage ticks
++        this.invulnerableTime =
++            this instanceof Player ? this.invulnerableDuration : Math.max(this.invulnerableDuration, INVULNERABLE_DURATION); // Paper - configurable invulnerable duration
+         this.hurtDuration = 10;
+         this.hurtTime = this.hurtDuration;
+         SoundEvent hurtSound = this.getHurtSound(damageSource);

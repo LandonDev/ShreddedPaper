@@ -68,6 +68,54 @@
          return future.thenApply(c -> {
              if (c != null) {
                  return c.getPersistedStatus() == ChunkStatus.FULL;
+@@ -442,6 +_,47 @@
+         return Arrays.copyOf(raw, size);
+     }
+ 
++    // Paper start - chunk watchers API
++    @Override
++    public @NotNull List<Player> getPlayersTrackingChunk(final int chunkX, final int chunkZ) {
++        final long chunkKey = CoordinateUtils.getChunkKey(chunkX, chunkZ);
++        final ChunkHolder holder = this.world.getChunkSource().chunkMap.getVisibleChunkIfPresent(chunkKey);
++        if (holder == null) {
++            return java.util.Collections.emptyList();
++        }
++
++        final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkSystemChunkHolder chunkHolder =
++            (ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkSystemChunkHolder) holder;
++
++        final List<ServerPlayer> players = chunkHolder.moonrise$getPlayers(false);
++        if (players.isEmpty()) {
++            return java.util.Collections.emptyList();
++        }
++
++        final ArrayList<Player> ret = new ArrayList<>(players.size());
++        for (final ServerPlayer player : players) {
++            ret.add(player.getBukkitEntity());
++        }
++        return ret;
++    }
++
++    @Override
++    public void forEachPlayerTrackingChunk(final int chunkX, final int chunkZ, final @NotNull Consumer<? super Player> consumer) {
++        final long chunkKey = CoordinateUtils.getChunkKey(chunkX, chunkZ);
++        final ChunkHolder holder = this.world.getChunkSource().chunkMap.getVisibleChunkIfPresent(chunkKey);
++        if (holder == null) {
++            return;
++        }
++
++        final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkSystemChunkHolder chunkHolder =
++            (ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkSystemChunkHolder) holder;
++
++        for (final ServerPlayer player : chunkHolder.moonrise$getPlayers(false)) {
++            consumer.accept(player.getBukkitEntity());
++        }
++    }
++    // Paper end - chunk watchers API
++
+     @Override
+     public boolean unloadChunk(int x, int z, boolean save) {
+         return this.unloadChunk0(x, z, save);
 @@ -738,13 +_,15 @@
  
      @Override

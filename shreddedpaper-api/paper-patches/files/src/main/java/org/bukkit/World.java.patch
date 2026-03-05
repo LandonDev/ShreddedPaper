@@ -1,0 +1,59 @@
+--- a/src/main/java/org/bukkit/World.java
++++ b/src/main/java/org/bukkit/World.java
+@@ -361,6 +_,56 @@
+      */
+     public @NotNull Chunk @NotNull [] getLoadedChunks();
+ 
++    // Paper start - chunk watchers API
++    /**
++     * Returns a list of players currently tracking (i.e. have been sent) the chunk at the given chunk coordinates.
++     * <p>
++     * This method will not load or generate chunks.
++     *
++     * @param chunkX chunk x coordinate
++     * @param chunkZ chunk z coordinate
++     * @return players tracking the chunk
++     */
++    @NotNull
++    List<Player> getPlayersTrackingChunk(int chunkX, int chunkZ);
++
++    /**
++     * Iterates over players currently tracking (i.e. have been sent) the chunk at the given chunk coordinates.
++     * <p>
++     * This method will not load or generate chunks.
++     *
++     * @param chunkX chunk x coordinate
++     * @param chunkZ chunk z coordinate
++     * @param consumer consumer to accept each tracking player
++     */
++    void forEachPlayerTrackingChunk(int chunkX, int chunkZ, @NotNull Consumer<? super Player> consumer);
++
++    /**
++     * Returns a list of players currently tracking (i.e. have been sent) the chunk at the given packed chunk key.
++     * <p>
++     * This method will not load or generate chunks.
++     *
++     * @param chunkKey chunk key (packed x/z)
++     * @return players tracking the chunk
++     */
++    @NotNull
++    default List<Player> getPlayersTrackingChunk(long chunkKey) {
++        return this.getPlayersTrackingChunk((int) chunkKey, (int) (chunkKey >> 32));
++    }
++
++    /**
++     * Iterates over players currently tracking (i.e. have been sent) the chunk at the given packed chunk key.
++     * <p>
++     * This method will not load or generate chunks.
++     *
++     * @param chunkKey chunk key (packed x/z)
++     * @param consumer consumer to accept each tracking player
++     */
++    default void forEachPlayerTrackingChunk(long chunkKey, @NotNull Consumer<? super Player> consumer) {
++        this.forEachPlayerTrackingChunk((int) chunkKey, (int) (chunkKey >> 32), consumer);
++    }
++    // Paper end - chunk watchers API
++
+     /**
+      * Loads the specified {@link Chunk}.
+      * <p>

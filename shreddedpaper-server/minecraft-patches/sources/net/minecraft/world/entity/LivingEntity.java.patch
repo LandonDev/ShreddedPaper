@@ -9,6 +9,20 @@
                              return;
                          }
                          // Purpur end - Add option to teleport to spawn if outside world border
+@@ -1514,6 +_,13 @@
+ 
+             boolean flag1 = true;
+             if (this.invulnerableTime > (float) this.invulnerableDuration / 2.0F && !damageSource.is(DamageTypeTags.BYPASSES_COOLDOWN)) { // CraftBukkit - restore use of maxNoDamageTicks
++                // ShreddedPaper - make hit cooldown behavior consistent for mobs (1.8-style hit delay)
++                // Vanilla allows higher damage to "pierce" the invulnerability window by applying the delta.
++                // With modern damage variation this can effectively remove the hit delay for mobs; enforce the delay.
++                if (!(this instanceof Player) && damageSource.getEntity() instanceof Player) {
++                    return false;
++                }
++
+                 if (amount <= this.lastHurt) {
+                     return false;
+                 }
 @@ -2175,10 +_,19 @@
  
              Vec3 vec3 = new Vec3(x, 0.0, z).normalize().scale(strength);

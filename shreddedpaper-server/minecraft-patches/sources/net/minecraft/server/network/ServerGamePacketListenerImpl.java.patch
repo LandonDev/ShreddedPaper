@@ -37,6 +37,60 @@
                  if (d7 - d6 > Math.max(100.0, Mth.square(org.spigotmc.SpigotConfig.movedTooQuicklyMultiplier * (float) i * speed)) && !this.isSingleplayerOwner()) {
                      // CraftBukkit end
                      LOGGER.warn("{} (vehicle of {}) moved too quickly! {},{},{}", rootVehicle.getPlainTextName(), this.player.getPlainTextName(), d3, d4, d5);
+@@ -689,20 +_,39 @@
+                     this.lastPitch = prevPitch;
+                     this.hasMoved = true;
+                 }
+-                Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYaw, this.lastPitch); // Get the Players previous Event location.
+-                Location to = CraftLocation.toBukkit(packet.position(), player.getWorld(), packet.yRot(), packet.xRot());
+-
+-                // Prevent 40 event-calls for less than a single pixel of movement >.>
+-                double delta = Mth.square(this.lastPosX - to.getX()) + Mth.square(this.lastPosY - to.getY()) + Mth.square(this.lastPosZ - to.getZ());
+-                float deltaAngle = Math.abs(this.lastYaw - to.getYaw()) + Math.abs(this.lastPitch - to.getPitch());
+-
+-                if ((delta > 1f / 256 || deltaAngle > 10f) && !this.player.isImmobile()) {
+-                    this.lastPosX = to.getX();
+-                    this.lastPosY = to.getY();
+-                    this.lastPosZ = to.getZ();
+-                    this.lastYaw = to.getYaw();
+-                    this.lastPitch = to.getPitch();
+-
++                final double fromX = this.lastPosX;
++                final double fromY = this.lastPosY;
++                final double fromZ = this.lastPosZ;
++                final float fromYaw = this.lastYaw;
++                final float fromPitch = this.lastPitch;
++
++                final double eventToX = d;
++                final double eventToY = d1;
++                final double eventToZ = d2;
++                final float eventToYaw = packet.yRot();
++                final float eventToPitch = packet.xRot();
++
++                final boolean fireMoveEvent;
++                if (io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().events.playerMoveEvent.blockOnly) {
++                    fireMoveEvent = Mth.floor(fromX) != Mth.floor(eventToX)
++                        || Mth.floor(fromY) != Mth.floor(eventToY)
++                        || Mth.floor(fromZ) != Mth.floor(eventToZ);
++                } else {
++                    // Prevent 40 event-calls for less than a single pixel of movement >.>
++                    final double delta = Mth.square(fromX - eventToX) + Mth.square(fromY - eventToY) + Mth.square(fromZ - eventToZ);
++                    final float deltaAngle = Math.abs(fromYaw - eventToYaw) + Math.abs(fromPitch - eventToPitch);
++                    fireMoveEvent = delta > 1f / 256 || deltaAngle > 10f;
++                }
++
++                if (fireMoveEvent && !this.player.isImmobile()) {
++                    this.lastPosX = eventToX;
++                    this.lastPosY = eventToY;
++                    this.lastPosZ = eventToZ;
++                    this.lastYaw = eventToYaw;
++                    this.lastPitch = eventToPitch;
++
++                    Location from = new Location(player.getWorld(), fromX, fromY, fromZ, fromYaw, fromPitch); // Get the Players previous Event location.
++                    Location to = new Location(player.getWorld(), eventToX, eventToY, eventToZ, eventToYaw, eventToPitch);
+                     if (!to.getWorld().getUID().equals(from.getWorld().getUID()) || to.getBlockX() != from.getBlockX() || to.getBlockY() != from.getBlockY() || to.getBlockZ() != from.getBlockZ() || to.getYaw() != from.getYaw() || to.getPitch() != from.getPitch()) this.player.resetLastActionTime(); // Purpur - AFK API
+ 
+                     Location oldTo = to.clone();
 @@ -1380,7 +_,7 @@
              Consumer<List<FilteredText>> consumer = optional.isPresent()
                  ? texts -> this.signBook(texts.get(0), texts.subList(1, texts.size()), slot, hasSignPerm) // Purpur - Allow color codes in books
@@ -59,6 +113,72 @@
  
                                      if (this.shouldCheckPlayerMovement(isFallFlying)) {
                                          float f2 = isFallFlying ? 300.0F : 100.0F;
+@@ -1702,32 +_,39 @@
+                                         this.lastPitch = prevPitch;
+                                         this.hasMoved = true;
+                                     }
+-                                    Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYaw, this.lastPitch); // Get the Players previous Event location.
+-                                    Location to = player.getLocation().clone(); // Start off the To location as the Players current location.
+-
+-                                    // If the packet contains movement information then we update the To location with the correct XYZ.
+-                                    if (packet.hasPos) {
+-                                        to.setX(packet.x);
+-                                        to.setY(packet.y);
+-                                        to.setZ(packet.z);
+-                                    }
+-
+-                                    // If the packet contains look information then we update the To location with the correct Yaw & Pitch.
+-                                    if (packet.hasRot) {
+-                                        to.setYaw(packet.yRot);
+-                                        to.setPitch(packet.xRot);
+-                                    }
+-
+-                                    // Prevent 40 event-calls for less than a single pixel of movement >.>
+-                                    double delta = Mth.square(this.lastPosX - to.getX()) + Mth.square(this.lastPosY - to.getY()) + Mth.square(this.lastPosZ - to.getZ());
+-                                    float deltaAngle = Math.abs(this.lastYaw - to.getYaw()) + Math.abs(this.lastPitch - to.getPitch());
+-
+-                                    if ((delta > 1f / 256 || deltaAngle > 10f) && !this.player.isImmobile()) {
+-                                        this.lastPosX = to.getX();
+-                                        this.lastPosY = to.getY();
+-                                        this.lastPosZ = to.getZ();
+-                                        this.lastYaw = to.getYaw();
+-                                        this.lastPitch = to.getPitch();
++                                    final double fromX = this.lastPosX;
++                                    final double fromY = this.lastPosY;
++                                    final double fromZ = this.lastPosZ;
++                                    final float fromYaw = this.lastYaw;
++                                    final float fromPitch = this.lastPitch;
++
++                                    final double eventToX = packet.hasPos ? packet.x : prevX;
++                                    final double eventToY = packet.hasPos ? packet.y : prevY;
++                                    final double eventToZ = packet.hasPos ? packet.z : prevZ;
++                                    final float eventToYaw = packet.hasRot ? packet.yRot : prevYaw;
++                                    final float eventToPitch = packet.hasRot ? packet.xRot : prevPitch;
++
++                                    final boolean fireMoveEvent;
++                                    if (io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().events.playerMoveEvent.blockOnly) {
++                                        fireMoveEvent = Mth.floor(fromX) != Mth.floor(eventToX)
++                                            || Mth.floor(fromY) != Mth.floor(eventToY)
++                                            || Mth.floor(fromZ) != Mth.floor(eventToZ);
++                                    } else {
++                                        // Prevent 40 event-calls for less than a single pixel of movement >.>
++                                        final double delta = Mth.square(fromX - eventToX) + Mth.square(fromY - eventToY) + Mth.square(fromZ - eventToZ);
++                                        final float deltaAngle = Math.abs(fromYaw - eventToYaw) + Math.abs(fromPitch - eventToPitch);
++                                        fireMoveEvent = delta > 1f / 256 || deltaAngle > 10f;
++                                    }
++
++                                    if (fireMoveEvent && !this.player.isImmobile()) {
++                                        this.lastPosX = eventToX;
++                                        this.lastPosY = eventToY;
++                                        this.lastPosZ = eventToZ;
++                                        this.lastYaw = eventToYaw;
++                                        this.lastPitch = eventToPitch;
++
++                                        Location from = new Location(player.getWorld(), fromX, fromY, fromZ, fromYaw, fromPitch); // Get the Players previous Event location.
++                                        Location to = new Location(player.getWorld(), eventToX, eventToY, eventToZ, eventToYaw, eventToPitch);
+ 
+                                         if (!to.getWorld().getUID().equals(from.getWorld().getUID()) || to.getBlockX() != from.getBlockX() || to.getBlockY() != from.getBlockY() || to.getBlockZ() != from.getBlockZ() || to.getYaw() != from.getYaw() || to.getPitch() != from.getPitch()) this.player.resetLastActionTime(); // Purpur - AFK API
+ 
 @@ -2294,7 +_,9 @@
              for (ServerLevel serverLevel : this.server.getAllLevels()) {
                  Entity entity = packet.getEntity(serverLevel);

@@ -1,0 +1,14 @@
+--- a/net/minecraft/advancements/criterion/SimpleCriterionTrigger.java
++++ b/net/minecraft/advancements/criterion/SimpleCriterionTrigger.java
+@@ -39,6 +_,11 @@
+     }
+ 
+     protected void trigger(ServerPlayer player, Predicate<T> testTrigger) {
++        // ShreddedPaper start - optionally disable advancements entirely
++        if (io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().vanillaFeatures.disableAdvancements) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable advancements entirely
+         PlayerAdvancements advancements = player.getAdvancements();
+         Set<CriterionTrigger.Listener<T>> set = (Set) advancements.criterionData.get(this); // Paper - fix PlayerAdvancements leak
+         if (set != null && !set.isEmpty()) {

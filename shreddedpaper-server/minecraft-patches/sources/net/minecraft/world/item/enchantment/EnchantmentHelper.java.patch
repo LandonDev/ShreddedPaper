@@ -1,0 +1,625 @@
+--- a/net/minecraft/world/item/enchantment/EnchantmentHelper.java
++++ b/net/minecraft/world/item/enchantment/EnchantmentHelper.java
+@@ -46,7 +_,16 @@
+ import org.jspecify.annotations.Nullable;
+ 
+ public class EnchantmentHelper {
++    private static boolean shreddedpaper$disableEnchantments() {
++        return io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().vanillaFeatures.disableEnchantments;
++    }
++
+     public static int getItemEnchantmentLevel(Holder<Enchantment> enchantment, ItemStack stack) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         ItemEnchantments itemEnchantments = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+         return itemEnchantments.getLevel(enchantment);
+     }
+@@ -58,6 +_,11 @@
+ 
+     public static ItemEnchantments updateEnchantments(ItemStack stack, Consumer<ItemEnchantments.Mutable> updater, final boolean createComponentIfMissing) {
+     // Paper end - allowing updating enchantments on items without component
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return ItemEnchantments.EMPTY;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         DataComponentType<ItemEnchantments> componentType = getComponentType(stack);
+         ItemEnchantments itemEnchantments = createComponentIfMissing ? stack.getOrDefault(componentType, ItemEnchantments.EMPTY) : stack.get(componentType); // Paper - allowing updating enchantments on items without component
+         if (itemEnchantments == null) {
+@@ -72,14 +_,29 @@
+     }
+ 
+     public static boolean canStoreEnchantments(ItemStack stack) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return false;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         return stack.has(getComponentType(stack));
+     }
+ 
+     public static void setEnchantments(ItemStack stack, ItemEnchantments enchantments) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         stack.set(getComponentType(stack), enchantments);
+     }
+ 
+     public static ItemEnchantments getEnchantmentsForCrafting(ItemStack stack) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return ItemEnchantments.EMPTY;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         return stack.getOrDefault(getComponentType(stack), ItemEnchantments.EMPTY);
+     }
+ 
+@@ -88,29 +_,54 @@
+     }
+ 
+     public static boolean hasAnyEnchantments(ItemStack stack) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return false;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         return !stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()
+             || !stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty();
+     }
+ 
+     public static int processDurabilityChange(ServerLevel level, ItemStack stack, int damage) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return damage;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(damage);
+         runIterationOnItem(stack, (enchantment, enchantmentLevel) -> enchantment.value().modifyDurabilityChange(level, enchantmentLevel, stack, mutableFloat));
+         return mutableFloat.intValue();
+     }
+ 
+     public static int processAmmoUse(ServerLevel level, ItemStack weapon, ItemStack ammo, int count) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return count;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(count);
+         runIterationOnItem(weapon, (enchantment, level1) -> enchantment.value().modifyAmmoCount(level, level1, ammo, mutableFloat));
+         return mutableFloat.intValue();
+     }
+ 
+     public static int processBlockExperience(ServerLevel level, ItemStack stack, int experience) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return experience;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(experience);
+         runIterationOnItem(stack, (enchantment, level1) -> enchantment.value().modifyBlockExperience(level, level1, stack, mutableFloat));
+         return mutableFloat.intValue();
+     }
+ 
+     public static int processMobExperience(ServerLevel level, @Nullable Entity killer, Entity mob, int experience) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return experience;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         if (killer instanceof LivingEntity livingEntity) {
+             MutableFloat mutableFloat = new MutableFloat(experience);
+             runIterationOnEquipment(
+@@ -129,6 +_,11 @@
+     }
+ 
+     private static void runIterationOnItem(ItemStack stack, EnchantmentHelper.EnchantmentVisitor visitor) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         ItemEnchantments itemEnchantments = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+ 
+         for (Entry<Holder<Enchantment>> entry : itemEnchantments.entrySet()) {
+@@ -137,6 +_,11 @@
+     }
+ 
+     private static void runIterationOnItem(ItemStack stack, EquipmentSlot slot, LivingEntity entity, EnchantmentHelper.EnchantmentInSlotVisitor visitor) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         if (!stack.isEmpty()) {
+             ItemEnchantments itemEnchantments = stack.get(DataComponents.ENCHANTMENTS);
+             if (itemEnchantments != null && !itemEnchantments.isEmpty()) {
+@@ -153,12 +_,22 @@
+     }
+ 
+     private static void runIterationOnEquipment(LivingEntity entity, EnchantmentHelper.EnchantmentInSlotVisitor visitor) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         for (EquipmentSlot equipmentSlot : EquipmentSlot.VALUES) {
+             runIterationOnItem(entity.getItemBySlot(equipmentSlot), equipmentSlot, entity, visitor);
+         }
+     }
+ 
+     public static boolean isImmuneToDamage(ServerLevel level, LivingEntity entity, DamageSource damageSource) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return false;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableBoolean mutableBoolean = new MutableBoolean();
+         runIterationOnEquipment(
+             entity,
+@@ -170,6 +_,11 @@
+     }
+ 
+     public static float getDamageProtection(ServerLevel level, LivingEntity entity, DamageSource damageSource) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0.0F;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(0.0F);
+         runIterationOnEquipment(
+             entity,
+@@ -179,30 +_,55 @@
+     }
+ 
+     public static float modifyDamage(ServerLevel level, ItemStack tool, Entity entity, DamageSource damageSource, float damage) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return damage;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(damage);
+         runIterationOnItem(tool, (enchantment, level1) -> enchantment.value().modifyDamage(level, level1, tool, entity, damageSource, mutableFloat));
+         return mutableFloat.floatValue();
+     }
+ 
+     public static float modifyFallBasedDamage(ServerLevel level, ItemStack tool, Entity entity, DamageSource damageSource, float fallBasedDamage) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return fallBasedDamage;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(fallBasedDamage);
+         runIterationOnItem(tool, (enchantment, level1) -> enchantment.value().modifyFallBasedDamage(level, level1, tool, entity, damageSource, mutableFloat));
+         return mutableFloat.floatValue();
+     }
+ 
+     public static float modifyArmorEffectiveness(ServerLevel level, ItemStack tool, Entity entity, DamageSource damageSource, float armorEffectiveness) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return armorEffectiveness;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(armorEffectiveness);
+         runIterationOnItem(tool, (enchantment, level1) -> enchantment.value().modifyArmorEffectivness(level, level1, tool, entity, damageSource, mutableFloat));
+         return mutableFloat.floatValue();
+     }
+ 
+     public static float modifyKnockback(ServerLevel level, ItemStack tool, Entity entity, DamageSource damageSource, float knockback) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return knockback;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(knockback);
+         runIterationOnItem(tool, (enchantment, level1) -> enchantment.value().modifyKnockback(level, level1, tool, entity, damageSource, mutableFloat));
+         return mutableFloat.floatValue();
+     }
+ 
+     public static void doPostAttackEffects(ServerLevel level, Entity entity, DamageSource damageSource) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         if (damageSource.getEntity() instanceof LivingEntity livingEntity) {
+             doPostAttackEffectsWithItemSource(level, entity, damageSource, livingEntity.getWeaponItem());
+         } else {
+@@ -211,6 +_,11 @@
+     }
+ 
+     public static void doLungeEffects(ServerLevel level, Entity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         if (entity instanceof LivingEntity livingEntity) {
+             runIterationOnItem(
+                 entity.getWeaponItem(),
+@@ -222,12 +_,22 @@
+     }
+ 
+     public static void doPostAttackEffectsWithItemSource(ServerLevel level, Entity entity, DamageSource damageSource, @Nullable ItemStack itemSource) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         doPostAttackEffectsWithItemSourceOnBreak(level, entity, damageSource, itemSource, null);
+     }
+ 
+     public static void doPostAttackEffectsWithItemSourceOnBreak(
+         ServerLevel level, Entity entity, DamageSource damageSource, @Nullable ItemStack itemSource, @Nullable Consumer<Item> onBreak
+     ) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         if (entity instanceof LivingEntity livingEntity) {
+             runIterationOnEquipment(
+                 livingEntity,
+@@ -255,26 +_,56 @@
+     }
+ 
+     public static void runLocationChangedEffects(ServerLevel level, LivingEntity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         runIterationOnEquipment(entity, (enchantment, level1, item) -> enchantment.value().runLocationChangedEffects(level, level1, item, entity));
+     }
+ 
+     public static void runLocationChangedEffects(ServerLevel level, ItemStack stack, LivingEntity entity, EquipmentSlot slot) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         runIterationOnItem(stack, slot, entity, (enchantment, level1, item) -> enchantment.value().runLocationChangedEffects(level, level1, item, entity));
+     }
+ 
+     public static void stopLocationBasedEffects(LivingEntity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         runIterationOnEquipment(entity, (enchantment, level, item) -> enchantment.value().stopLocationBasedEffects(level, item, entity));
+     }
+ 
+     public static void stopLocationBasedEffects(ItemStack stack, LivingEntity entity, EquipmentSlot slot) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         runIterationOnItem(stack, slot, entity, (enchantment, level, item) -> enchantment.value().stopLocationBasedEffects(level, item, entity));
+     }
+ 
+     public static void tickEffects(ServerLevel level, LivingEntity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         runIterationOnEquipment(entity, (enchantment, level1, item) -> enchantment.value().tick(level, level1, item, entity));
+     }
+ 
+     public static int getEnchantmentLevel(Holder<Enchantment> enchantment, LivingEntity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         Iterable<ItemStack> iterable = enchantment.value().getSlotItems(entity).values();
+         int i = 0;
+ 
+@@ -289,24 +_,44 @@
+     }
+ 
+     public static int processProjectileCount(ServerLevel level, ItemStack tool, Entity entity, int projectileCount) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return projectileCount;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(projectileCount);
+         runIterationOnItem(tool, (enchantment, level1) -> enchantment.value().modifyProjectileCount(level, level1, tool, entity, mutableFloat));
+         return Math.max(0, mutableFloat.intValue());
+     }
+ 
+     public static float processProjectileSpread(ServerLevel level, ItemStack tool, Entity entity, float projectileSpread) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return projectileSpread;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(projectileSpread);
+         runIterationOnItem(tool, (enchantment, level1) -> enchantment.value().modifyProjectileSpread(level, level1, tool, entity, mutableFloat));
+         return Math.max(0.0F, mutableFloat.floatValue());
+     }
+ 
+     public static int getPiercingCount(ServerLevel level, ItemStack firedFromWeapon, ItemStack pickupItemStack) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(0.0F);
+         runIterationOnItem(firedFromWeapon, (enchantment, level1) -> enchantment.value().modifyPiercingCount(level, level1, pickupItemStack, mutableFloat));
+         return Math.max(0, mutableFloat.intValue());
+     }
+ 
+     public static void onProjectileSpawned(ServerLevel level, ItemStack firedFromWeapon, Projectile projectile, Consumer<Item> onBreak) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         LivingEntity livingEntity1 = projectile.getOwner() instanceof LivingEntity livingEntity ? livingEntity : null;
+         EnchantedItemInUse enchantedItemInUse = new EnchantedItemInUse(firedFromWeapon, null, livingEntity1, onBreak);
+         runIterationOnItem(firedFromWeapon, (enchantment, level1) -> enchantment.value().onProjectileSpawned(level, level1, enchantedItemInUse, projectile));
+@@ -322,17 +_,32 @@
+         BlockState state,
+         Consumer<Item> onBreak
+     ) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         EnchantedItemInUse enchantedItemInUse = new EnchantedItemInUse(stack, slot, owner, onBreak);
+         runIterationOnItem(stack, (enchantment, level1) -> enchantment.value().onHitBlock(level, level1, enchantedItemInUse, entity, pos, state));
+     }
+ 
+     public static int modifyDurabilityToRepairFromXp(ServerLevel level, ItemStack stack, int durabilityToRepairFromXp) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return durabilityToRepairFromXp;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(durabilityToRepairFromXp);
+         runIterationOnItem(stack, (enchantment, level1) -> enchantment.value().modifyDurabilityToRepairFromXp(level, level1, stack, mutableFloat));
+         return Math.max(0, mutableFloat.intValue());
+     }
+ 
+     public static float processEquipmentDropChance(ServerLevel level, LivingEntity entity, DamageSource damageSource, float equipmentDropChance) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return equipmentDropChance;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(equipmentDropChance);
+         RandomSource random = entity.getRandom();
+         runIterationOnEquipment(
+@@ -376,6 +_,11 @@
+     }
+ 
+     public static void forEachModifier(ItemStack stack, EquipmentSlotGroup slotGroup, BiConsumer<Holder<Attribute>, AttributeModifier> action) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         runIterationOnItem(
+             stack, (enchantment, level) -> enchantment.value().getEffects(EnchantmentEffectComponents.ATTRIBUTES).forEach(enchantmentAttributeEffect -> {
+                 if (((Enchantment)enchantment.value()).definition().slots().contains(slotGroup)) {
+@@ -386,6 +_,11 @@
+     }
+ 
+     public static void forEachModifier(ItemStack stack, EquipmentSlot slot, BiConsumer<Holder<Attribute>, AttributeModifier> action) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         runIterationOnItem(
+             stack, (enchantment, level) -> enchantment.value().getEffects(EnchantmentEffectComponents.ATTRIBUTES).forEach(enchantmentAttributeEffect -> {
+                 if (((Enchantment)enchantment.value()).matchingSlot(slot)) {
+@@ -396,18 +_,33 @@
+     }
+ 
+     public static int getFishingLuckBonus(ServerLevel level, ItemStack stack, Entity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(0.0F);
+         runIterationOnItem(stack, (enchantment, level1) -> enchantment.value().modifyFishingLuckBonus(level, level1, stack, entity, mutableFloat));
+         return Math.max(0, mutableFloat.intValue());
+     }
+ 
+     public static float getFishingTimeReduction(ServerLevel level, ItemStack stack, Entity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0.0F;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(0.0F);
+         runIterationOnItem(stack, (enchantment, level1) -> enchantment.value().modifyFishingTimeReduction(level, level1, stack, entity, mutableFloat));
+         return Math.max(0.0F, mutableFloat.floatValue());
+     }
+ 
+     public static int getTridentReturnToOwnerAcceleration(ServerLevel level, ItemStack stack, Entity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(0.0F);
+         runIterationOnItem(
+             stack, (enchantment, level1) -> enchantment.value().modifyTridentReturnToOwnerAcceleration(level, level1, stack, entity, mutableFloat)
+@@ -416,18 +_,33 @@
+     }
+ 
+     public static float modifyCrossbowChargingTime(ItemStack stack, LivingEntity entity, float crossbowChargingTime) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return crossbowChargingTime;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(crossbowChargingTime);
+         runIterationOnItem(stack, (enchantment, level) -> enchantment.value().modifyCrossbowChargeTime(entity.getRandom(), level, mutableFloat));
+         return Math.max(0.0F, mutableFloat.floatValue());
+     }
+ 
+     public static float getTridentSpinAttackStrength(ItemStack stack, LivingEntity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0.0F;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableFloat mutableFloat = new MutableFloat(0.0F);
+         runIterationOnItem(stack, (enchantment, level) -> enchantment.value().modifyTridentSpinAttackStrength(entity.getRandom(), level, mutableFloat));
+         return mutableFloat.floatValue();
+     }
+ 
+     public static boolean hasTag(ItemStack stack, TagKey<Enchantment> tag) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return false;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         ItemEnchantments itemEnchantments = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+ 
+         for (Entry<Holder<Enchantment>> entry : itemEnchantments.entrySet()) {
+@@ -441,6 +_,11 @@
+     }
+ 
+     public static boolean has(ItemStack stack, DataComponentType<?> component) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return false;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableBoolean mutableBoolean = new MutableBoolean(false);
+         runIterationOnItem(stack, (enchantment, level) -> {
+             if (enchantment.value().effects().has(component)) {
+@@ -451,6 +_,11 @@
+     }
+ 
+     public static <T> Optional<T> pickHighestLevel(ItemStack stack, DataComponentType<List<T>> component) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return Optional.empty();
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         Pair<List<T>, Integer> highestLevel = getHighestLevel(stack, component);
+         if (highestLevel != null) {
+             List<T> list = highestLevel.getFirst();
+@@ -462,6 +_,11 @@
+     }
+ 
+     public static <T> Pair<T, Integer> getHighestLevel(ItemStack stack, DataComponentType<T> component) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return null;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         MutableObject<Pair<T, Integer>> mutableObject = new MutableObject<>();
+         runIterationOnItem(stack, (enchantment, level) -> {
+             if (mutableObject.get() == null || mutableObject.get().getSecond() < level) {
+@@ -475,6 +_,11 @@
+     }
+ 
+     public static Optional<EnchantedItemInUse> getRandomItemWith(DataComponentType<?> component, LivingEntity entity, Predicate<ItemStack> filter) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return Optional.empty();
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         List<EnchantedItemInUse> list = new ArrayList<>();
+ 
+         for (EquipmentSlot equipmentSlot : EquipmentSlot.VALUES) {
+@@ -495,6 +_,11 @@
+     }
+ 
+     public static int getEnchantmentCost(RandomSource random, int enchantNum, int power, ItemStack stack) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return 0;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         Enchantable enchantable = stack.get(DataComponents.ENCHANTABLE);
+         if (enchantable == null) {
+             return 0;
+@@ -515,6 +_,11 @@
+     public static ItemStack enchantItem(
+         RandomSource random, ItemStack stack, int level, RegistryAccess registryAccess, Optional<? extends HolderSet<Enchantment>> possibleEnchantments
+     ) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return stack;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         return enchantItem(
+             random,
+             stack,
+@@ -525,6 +_,11 @@
+     }
+ 
+     public static ItemStack enchantItem(RandomSource random, ItemStack stack, int level, Stream<Holder<Enchantment>> possibleEnchantments) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return stack;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         List<EnchantmentInstance> list = selectEnchantment(random, stack, level, possibleEnchantments);
+         if (stack.is(Items.BOOK)) {
+             stack = new ItemStack(Items.ENCHANTED_BOOK);
+@@ -538,6 +_,11 @@
+     }
+ 
+     public static List<EnchantmentInstance> selectEnchantment(RandomSource random, ItemStack stack, int level, Stream<Holder<Enchantment>> possibleEnchantments) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return java.util.Collections.emptyList();
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         List<EnchantmentInstance> list = Lists.newArrayList();
+         Enchantable enchantable = stack.get(DataComponents.ENCHANTABLE);
+         if (enchantable == null) {
+@@ -583,6 +_,11 @@
+     }
+ 
+     public static List<EnchantmentInstance> getAvailableEnchantmentResults(int level, ItemStack stack, Stream<Holder<Enchantment>> possibleEnchantments) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return java.util.Collections.emptyList();
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         List<EnchantmentInstance> list = Lists.newArrayList();
+         boolean isBook = stack.is(Items.BOOK);
+         possibleEnchantments.filter(holder -> holder.value().isPrimaryItem(stack) || isBook).forEach(holder -> {
+@@ -601,6 +_,11 @@
+     public static void enchantItemFromProvider(
+         ItemStack stack, RegistryAccess registries, ResourceKey<EnchantmentProvider> key, DifficultyInstance difficulty, RandomSource random
+     ) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return;
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         EnchantmentProvider enchantmentProvider = registries.lookupOrThrow(Registries.ENCHANTMENT_PROVIDER).getValue(key);
+         if (enchantmentProvider != null) {
+             updateEnchantments(stack, mutable -> enchantmentProvider.enchant(stack, mutable, random, difficulty));
+@@ -629,6 +_,11 @@
+ 
+     // Purpur start - Add option to mend the most damaged equipment first
+     public static Optional<EnchantedItemInUse> getMostDamagedItemWith(DataComponentType<?> componentType, LivingEntity entity) {
++        // ShreddedPaper start - optionally disable vanilla enchantments entirely
++        if (shreddedpaper$disableEnchantments()) {
++            return Optional.empty();
++        }
++        // ShreddedPaper end - optionally disable vanilla enchantments entirely
+         ItemStack maxStack = null;
+         EquipmentSlot maxSlot = null;
+         float maxPercent = 0.0F;

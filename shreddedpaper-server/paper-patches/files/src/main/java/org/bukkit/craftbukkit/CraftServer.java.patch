@@ -1,10 +1,11 @@
 --- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-@@ -12,6 +_,10 @@
+@@ -12,6 +_,11 @@
  import com.mojang.brigadier.exceptions.CommandSyntaxException;
  import com.mojang.serialization.Dynamic;
  import com.mojang.serialization.Lifecycle;
 +import io.multipaper.shreddedpaper.commands.ShreddedPaperCommands;
++import io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration;
 +import io.multipaper.shreddedpaper.permissions.ShreddedPaperPermissions;
 +import io.multipaper.shreddedpaper.region.ShreddedPaperRegionSchedulerApiImpl;
 +import io.multipaper.shreddedpaper.threading.ShreddedPaperTickThread;
@@ -54,6 +55,49 @@
  
          String name = creator.name();
          ChunkGenerator chunkGenerator = creator.generator();
+@@ -1999,7 +_,20 @@
+         NameAndId nameAndId;
+         // Only fetch an online UUID in online mode
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().proxies.isProxyOnlineMode()) {
+-            nameAndId = console.services().nameToIdCache().get(name).orElse(null);
++            // ShreddedPaper start - avoid blocking tick threads on Mojang lookups
++            final boolean isTickThread = ca.spottedleaf.moonrise.common.util.TickThread.isTickThread();
++            if (isTickThread && ShreddedPaperConfiguration.get().profiles.nonBlockingNameToUuidLookups) {
++                nameAndId = console.services().nameToIdCache().getIfCached(name);
++                if (nameAndId == null) {
++                    nameAndId = console.services().nameToIdCache().get(name).orElse(null); // may schedule async prefetch
++                }
++                if (nameAndId == null) {
++                    nameAndId = NameAndId.createOffline(name);
++                }
++            } else {
++                nameAndId = console.services().nameToIdCache().get(name).orElse(null);
++            }
++            // ShreddedPaper end - avoid blocking tick threads on Mojang lookups
+         } else {
+             // Make an OfflinePlayer using an offline mode UUID since the name has no profile
+             nameAndId = NameAndId.createOffline(name);
+@@ -2018,8 +_,18 @@
+             NameAndId profile = null;
+             // Only fetch an online UUID in online mode
+             if (io.papermc.paper.configuration.GlobalConfiguration.get().proxies.isProxyOnlineMode()) { // Paper - Add setting for proxy online mode status
+-                // This is potentially blocking :(
+-                profile = this.console.services().nameToIdCache().get(name).orElse(null);
++                // ShreddedPaper start - avoid blocking tick threads on Mojang lookups
++                final boolean isTickThread = ca.spottedleaf.moonrise.common.util.TickThread.isTickThread();
++                if (isTickThread && ShreddedPaperConfiguration.get().profiles.nonBlockingNameToUuidLookups) {
++                    profile = this.console.services().nameToIdCache().getIfCached(name);
++                    if (profile == null) {
++                        profile = this.console.services().nameToIdCache().get(name).orElse(null); // may schedule async prefetch
++                    }
++                } else {
++                    // This is potentially blocking :(
++                    profile = this.console.services().nameToIdCache().get(name).orElse(null);
++                }
++                // ShreddedPaper end - avoid blocking tick threads on Mojang lookups
+             }
+ 
+             if (profile == null) {
 @@ -2941,6 +_,7 @@
          if (!io.papermc.paper.configuration.GlobalConfiguration.get().misc.loadPermissionsYmlBeforePlugins) loadCustomPermissions();
          DefaultPermissions.registerCorePermissions();

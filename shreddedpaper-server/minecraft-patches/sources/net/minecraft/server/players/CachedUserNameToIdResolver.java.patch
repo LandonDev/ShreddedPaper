@@ -1,0 +1,91 @@
+--- a/net/minecraft/server/players/CachedUserNameToIdResolver.java
++++ b/net/minecraft/server/players/CachedUserNameToIdResolver.java
+@@ -46,6 +_,10 @@
+     private final Gson gson = new GsonBuilder().create();
+     private final File file;
+     private final AtomicLong operationCount = new AtomicLong();
++    // ShreddedPaper start - non-blocking tick-thread name lookups
++    private final java.util.Set<String> shreddedpaper$inflightNameLookups = ConcurrentHashMap.newKeySet();
++    private final ConcurrentHashMap<String, Long> shreddedpaper$nextAllowedLookupMillis = new ConcurrentHashMap<>();
++    // ShreddedPaper end - non-blocking tick-thread name lookups
+     // Paper start - Fix GameProfileCache concurrency
+     protected final java.util.concurrent.locks.ReentrantLock stateLock = new java.util.concurrent.locks.ReentrantLock();
+     protected final java.util.concurrent.locks.ReentrantLock lookupLock = new java.util.concurrent.locks.ReentrantLock();
+@@ -139,11 +_,19 @@
+             optional = Optional.of(gameProfileInfo.nameAndId());
+             stateLocked = false; this.stateLock.unlock(); // Paper - Fix GameProfileCache concurrency
+         } else {
+-            Optional<NameAndId> optional1;
++            Optional<NameAndId> optional1 = Optional.empty();
+             stateLocked = false; this.stateLock.unlock(); // Paper - Fix GameProfileCache concurrency
+-            try { this.lookupLock.lock(); // Paper - Fix GameProfileCache concurrency
+-                optional1 = this.lookupGameProfile(this.profileRepository, name); // CraftBukkit - use correct case for offline players
+-            } finally { this.lookupLock.unlock(); } // Paper - Fix GameProfileCache concurrency
++            // ShreddedPaper start - avoid blocking tick threads on Mojang API calls
++            final boolean isTickThread = ca.spottedleaf.moonrise.common.util.TickThread.isTickThread();
++            if (isTickThread && io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().profiles.nonBlockingNameToUuidLookups) {
++                this.shreddedpaper$prefetchNameToIdAsync(name);
++                optional1 = this.createUnknownProfile(name);
++            } else {
++                // ShreddedPaper end - avoid blocking tick threads on Mojang API calls
++                try { this.lookupLock.lock(); // Paper - Fix GameProfileCache concurrency
++                    optional1 = this.lookupGameProfile(this.profileRepository, name); // CraftBukkit - use correct case for offline players
++                } finally { this.lookupLock.unlock(); } // Paper - Fix GameProfileCache concurrency
++            }
+             if (optional1.isPresent()) {
+                 optional = Optional.of(this.addInternal(optional1.get()).nameAndId());
+                 flag = false;
+@@ -159,6 +_,53 @@
+         return optional;
+         } finally { if (stateLocked) { this.stateLock.unlock(); } } // Paper - Fix GameProfileCache concurrency
+     }
++
++    // ShreddedPaper start - async non-blocking prefetch for online name lookups
++    private void shreddedpaper$prefetchNameToIdAsync(final String name) {
++        if (!io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().profiles.asyncPrefetch) {
++            return;
++        }
++        if (!io.papermc.paper.configuration.GlobalConfiguration.get().proxies.isProxyOnlineMode()) {
++            return;
++        }
++        if (org.apache.commons.lang3.StringUtils.isBlank(name) || !StringUtil.isValidPlayerName(name)) {
++            return;
++        }
++
++        final String lower = name.toLowerCase(Locale.ROOT);
++        final long now = System.currentTimeMillis();
++        final long cooldownMillis = (long) io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.get().profiles.prefetchCooldownSeconds * 1000L;
++
++        final Long nextAllowed = this.shreddedpaper$nextAllowedLookupMillis.get(lower);
++        if (nextAllowed != null && nextAllowed > now) {
++            return;
++        }
++        if (!this.shreddedpaper$inflightNameLookups.add(lower)) {
++            return;
++        }
++
++        this.shreddedpaper$nextAllowedLookupMillis.put(lower, now + cooldownMillis);
++
++        io.papermc.paper.util.MCUtil.scheduleAsyncTask(() -> {
++            try {
++                final Optional<NameAndId> resolved;
++                try {
++                    this.lookupLock.lock();
++                    resolved = this.lookupGameProfile(this.profileRepository, name);
++                } finally {
++                    this.lookupLock.unlock();
++                }
++                if (resolved.isPresent()) {
++                    this.addInternal(resolved.get());
++                }
++            } catch (Throwable throwable) {
++                LOGGER.debug("Async name->UUID prefetch failed for {}", name, throwable);
++            } finally {
++                this.shreddedpaper$inflightNameLookups.remove(lower);
++            }
++        });
++    }
++    // ShreddedPaper end - async non-blocking prefetch for online name lookups
+ 
+     @Override
+     public Optional<NameAndId> get(UUID uuid) {

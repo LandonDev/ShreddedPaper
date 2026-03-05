@@ -1,0 +1,47 @@
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -1096,7 +_,7 @@
+                     }
+ 
+                     float f2 = f + f1;
+-                    boolean isSweepAttack = this.isSweepAttack(flag, flag2, flag1);
++                    boolean isSweepAttack = false; // ShreddedPaper - 1.8 style combat (disable sweep attacks)
+                     float f3 = 0.0F;
+                     if (target instanceof LivingEntity livingEntity) {
+                         f3 = livingEntity.getHealth();
+@@ -1234,21 +_,26 @@
+     @Override
+     public void causeExtraKnockback(Entity target, float strength, Vec3 currentMovement) {
+         if (strength > 0.0F) {
++            // ShreddedPaper start - 1.8 style extra knockback (sprint/extra KB)
++            final double yawRad = this.getYRot() * (Math.PI / 180.0D);
++            final double extraX = -net.minecraft.util.Mth.sin((float) yawRad) * (double) strength * 0.5D;
++            final double extraZ = net.minecraft.util.Mth.cos((float) yawRad) * (double) strength * 0.5D;
++
+             if (target instanceof LivingEntity livingEntity) {
+-                livingEntity.knockback(strength, Mth.sin(this.getYRot() * (float) (Math.PI / 180.0)), -Mth.cos(this.getYRot() * (float) (Math.PI / 180.0)), this, io.papermc.paper.event.entity.EntityKnockbackEvent.Cause.ENTITY_ATTACK); // Paper - knockback events
+-            } else {
+-                target.push(
+-                    -Mth.sin(this.getYRot() * (float) (Math.PI / 180.0)) * strength, 0.1, Mth.cos(this.getYRot() * (float) (Math.PI / 180.0)) * strength
+-                    , this // Paper - Add EntityKnockbackByEntityEvent and EntityPushedByEntityAttackEvent
++                livingEntity.knockbackLegacyExtra(
++                    extraX,
++                    0.1D,
++                    extraZ,
++                    this,
++                    io.papermc.paper.event.entity.EntityKnockbackEvent.Cause.ENTITY_ATTACK
+                 );
++            } else {
++                target.setDeltaMovement(target.getDeltaMovement().add(extraX, 0.1D, extraZ));
+             }
++            // ShreddedPaper end
+ 
+             this.setDeltaMovement(this.getDeltaMovement().multiply(0.6, 1.0, 0.6));
+-            // Paper start - Configurable sprint interruption on attack
+-            if (!this.level().paperConfig().misc.disableSprintInterruptionOnAttack) {
+             this.setSprinting(false);
+-            }
+-            // Paper end - Configurable sprint interruption on attack
+         }
+ 
+         if (target instanceof ServerPlayer && target.hurtMarked) {

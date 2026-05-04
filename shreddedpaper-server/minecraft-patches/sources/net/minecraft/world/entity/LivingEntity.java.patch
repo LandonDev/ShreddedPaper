@@ -9,6 +9,26 @@
                              return;
                          }
                          // Purpur end - Add option to teleport to spawn if outside world border
+@@ -1360,12 +_,16 @@
+ 
+     private void refreshDirtyAttributes() {
+         Set<AttributeInstance> attributesToUpdate = this.getAttributes().getAttributesToUpdate();
++        List<AttributeInstance> attributesSnapshot;
++        // ShreddedPaper - dirty attributes can be marked while tracker work is parallelized.
++        synchronized (attributesToUpdate) {
++            attributesSnapshot = attributesToUpdate.isEmpty() ? List.of() : Lists.newArrayList(attributesToUpdate);
++            attributesToUpdate.clear();
++        }
+ 
+-        for (AttributeInstance attributeInstance : attributesToUpdate) {
++        for (AttributeInstance attributeInstance : attributesSnapshot) {
+             this.onAttributeUpdated(attributeInstance.getAttribute());
+         }
+-
+-        attributesToUpdate.clear();
+     }
+ 
+     protected void onAttributeUpdated(Holder<Attribute> attribute) {
 @@ -1512,8 +_,19 @@
                  amount = Float.MAX_VALUE;
              }

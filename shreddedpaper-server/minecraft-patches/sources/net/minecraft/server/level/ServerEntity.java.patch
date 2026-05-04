@@ -25,3 +25,30 @@
          }
  
          if (!this.entity.getPassengers().isEmpty()) {
+@@ -398,16 +_,21 @@
+ 
+         if (this.entity instanceof LivingEntity) {
+             Set<AttributeInstance> attributesToSync = ((LivingEntity)this.entity).getAttributes().getAttributesToSync();
+-            if (!attributesToSync.isEmpty()) {
++            List<AttributeInstance> attributesSnapshot;
++            // ShreddedPaper - avoid iterating the live dirty set from parallel tracker workers.
++            synchronized (attributesToSync) {
++                attributesSnapshot = attributesToSync.isEmpty() ? List.of() : new ArrayList<>(attributesToSync);
++                attributesToSync.clear();
++            }
++
++            if (!attributesSnapshot.isEmpty()) {
+                 // CraftBukkit start - Send scaled max health
+                 if (this.entity instanceof ServerPlayer serverPlayer) {
+-                    serverPlayer.getBukkitEntity().injectScaledMaxHealth(attributesToSync, false);
++                    serverPlayer.getBukkitEntity().injectScaledMaxHealth(attributesSnapshot, false);
+                 }
+                 // CraftBukkit end
+-                this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundUpdateAttributesPacket(this.entity.getId(), attributesToSync));
++                this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundUpdateAttributesPacket(this.entity.getId(), attributesSnapshot));
+             }
+-
+-            attributesToSync.clear();
+         }
+     }
+ 

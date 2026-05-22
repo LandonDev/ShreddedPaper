@@ -445,9 +445,10 @@
              this.lastTrackedChunk = chunk;
  
 +            // ShreddedPaper start - trackerFullUpdateFrequency
-+            boolean fullTrackerUpdate = (level.getGameTime() ^ (long) this.entity.getId()) % ShreddedPaperConfiguration.get().optimizations.trackerFullUpdateFrequency == 0L;
-+            if (fullTrackerUpdate && this.entity instanceof ServerPlayer player) player.hasMaximumTrackerBypassPermission = player.getBukkitEntity().hasPermission("shreddedpaper.maximumtrackerbypass");
-+            if (players.size() > ShreddedPaperConfiguration.get().optimizations.maximumTrackersPerEntity) { updatePlayersLimitedAndOrdered(players, lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk, fullTrackerUpdate); return; }
++            io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration.Optimizations optimizations = ShreddedPaperConfiguration.get().optimizations;
++            boolean fullTrackerUpdate = (level.getGameTime() ^ (long) this.entity.getId()) % optimizations.trackerFullUpdateFrequency == 0L;
++            if (fullTrackerUpdate && this.entity instanceof ServerPlayer player) player.hasMaximumTrackerBypassPermission = optimizations.allowMaximumTrackerBypassPermission && player.getBukkitEntity().hasPermission("shreddedpaper.maximumtrackerbypass");
++            if (players.size() > optimizations.maximumTrackersPerEntity) { updatePlayersLimitedAndOrdered(players, lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk, fullTrackerUpdate); return; }
 +            // ShreddedPaper end - trackerFullUpdateFrequency
 +
              final ServerPlayer[] playersRaw = players.getRawDataUnchecked();

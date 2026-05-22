@@ -102,6 +102,7 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
         public boolean processTrackQueueInParallel = true;
         public boolean flushQueueInParallel = true;
         public int maximumTrackersPerEntity = 500;
+        public boolean allowMaximumTrackerBypassPermission = false;
         public long trackerFullUpdateFrequency = 20;
         public boolean writePlayerSavesAsync = true;
         public ChunkPacketCaching chunkPacketCaching;

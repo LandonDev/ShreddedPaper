@@ -119,9 +119,13 @@ optimizations:
   # Process the track queue in parallel. Set to 'true' to increase performance.
   process-track-queue-in-parallel: true
 
-  # Maximum number of players to render each entity to. Can be bypassed with the
-  # permission 'shreddedpaper.maximumtrackerbypass'
+  # Maximum number of players to render each entity to.
   maximum-trackers-per-entity: 500
+
+  # Allow 'shreddedpaper.maximumtrackerbypass' to bypass the tracker cap above.
+  # This is disabled by default because OP/admin wildcard permissions can turn a
+  # single staff login into a large tracker fan-out spike.
+  allow-maximum-tracker-bypass-permission: false
 
   # How often (in ticks) to do a full tracker update per entity. The vanilla
   # default is '1'.

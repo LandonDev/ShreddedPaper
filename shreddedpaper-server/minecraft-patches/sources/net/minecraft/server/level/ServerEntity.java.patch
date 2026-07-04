@@ -1,5 +1,14 @@
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
+@@ -3,6 +_,8 @@
+ import com.google.common.collect.Lists;
+ import com.mojang.datafixers.util.Pair;
+ import com.mojang.logging.LogUtils;
++import io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration;
++import io.multipaper.shreddedpaper.util.EquipmentItemSanitizer;
+ import java.util.ArrayList;
+ import java.util.Collection;
+ import java.util.Collections;
 @@ -122,6 +_,7 @@
                  MapId mapId = itemFrame.cachedMapId; // Paper - Perf: Cache map ids on item frames
                  MapItemSavedData savedData = MapItem.getSavedData(mapId, this.level);
@@ -16,7 +25,18 @@
                  }
              }
  
-@@ -352,7 +_,7 @@
+@@ -345,14 +_,17 @@
+             for (EquipmentSlot equipmentSlot : EquipmentSlot.VALUES) {
+                 ItemStack itemBySlot = livingEntityx.getItemBySlot(equipmentSlot);
+                 if (!itemBySlot.isEmpty()) {
+-                    list.add(Pair.of(equipmentSlot, itemBySlot.copy()));
++                    ItemStack itemToSend = ShreddedPaperConfiguration.STRIP_EQUIPMENT_COMPONENTS
++                        ? EquipmentItemSanitizer.sanitize(itemBySlot)
++                        : itemBySlot.copy();
++                    list.add(Pair.of(equipmentSlot, itemToSend));
+                 }
+             }
+ 
              if (!list.isEmpty()) {
                  consumer.accept(new ClientboundSetEquipmentPacket(this.entity.getId(), list, true)); // Paper - data sanitization
              }

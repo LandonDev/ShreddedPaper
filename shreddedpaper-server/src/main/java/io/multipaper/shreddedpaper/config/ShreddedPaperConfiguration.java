@@ -23,7 +23,12 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     static void set(ShreddedPaperConfiguration instance) {
         ShreddedPaperConfiguration.instance = instance;
+        STRIP_EQUIPMENT_COMPONENTS = instance != null
+                && instance.packetOptimizations != null
+                && instance.packetOptimizations.stripEquipmentComponents;
     }
+
+    public static boolean STRIP_EQUIPMENT_COMPONENTS = true;
 
     public Multithreading multithreading;
 
@@ -88,6 +93,14 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
         public int ticketPurgeMaxSectionsPerTick = 8;
 
         public int insideBlockCheckInterval = 1;
+
+    }
+
+    public PacketOptimizations packetOptimizations;
+
+    public class PacketOptimizations extends ConfigurationPart {
+
+        public boolean stripEquipmentComponents = true;
 
     }
 

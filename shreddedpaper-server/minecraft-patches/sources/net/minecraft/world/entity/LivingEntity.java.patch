@@ -1,5 +1,14 @@
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -11,6 +_,8 @@
+ import com.mojang.serialization.DataResult;
+ import com.mojang.serialization.Dynamic;
+ import com.mojang.serialization.JavaOps;
++import io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration;
++import io.multipaper.shreddedpaper.util.EquipmentItemSanitizer;
+ import it.unimi.dsi.fastutil.doubles.DoubleDoubleImmutablePair;
+ import it.unimi.dsi.fastutil.objects.Object2LongMap;
+ import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 @@ -454,7 +_,7 @@
                      if (damagePerBlock > 0.0) {
                          // Purpur start - Add option to teleport to spawn if outside world border
@@ -127,3 +136,14 @@
          this.hurtDuration = 10;
          this.hurtTime = this.hurtDuration;
          SoundEvent hurtSound = this.getHurtSound(damageSource);
+@@ -3676,7 +_,9 @@
+     private void handleEquipmentChanges(Map<EquipmentSlot, ItemStack> equipment) {
+         List<Pair<EquipmentSlot, ItemStack>> list = Lists.newArrayListWithCapacity(equipment.size());
+         equipment.forEach((equipmentSlot, itemStack) -> {
+-            ItemStack itemStack1 = itemStack.copy();
++            ItemStack itemStack1 = ShreddedPaperConfiguration.STRIP_EQUIPMENT_COMPONENTS
++                ? EquipmentItemSanitizer.sanitize(itemStack)
++                : itemStack.copy();
+             list.add(Pair.of(equipmentSlot, itemStack1));
+             this.lastEquipmentItems.put(equipmentSlot, itemStack1);
+         });

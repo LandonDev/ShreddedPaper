@@ -5,6 +5,8 @@ import io.papermc.paper.configuration.ConfigurationPart;
 import io.papermc.paper.configuration.PaperConfigurations;
 import io.papermc.paper.configuration.constraint.Constraint;
 import io.papermc.paper.configuration.constraint.Constraints;
+import io.papermc.paper.configuration.mapping.Definition;
+import io.papermc.paper.configuration.mapping.FieldProcessor;
 import io.papermc.paper.configuration.mapping.InnerClassFieldDiscoverer;
 import org.spongepowered.configurate.BasicConfigurationNode;
 import org.spongepowered.configurate.CommentedConfigurationNode;
@@ -18,6 +20,7 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
@@ -81,7 +84,12 @@ public class ShreddedPaperConfigurationLoader {
         return ObjectMapper.factoryBuilder()
                 .addConstraint(Constraint.class, new Constraint.Factory())
                 .addConstraint(Constraints.Min.class, Number.class, new Constraints.Min.Factory())
-                .addDiscoverer(InnerClassFieldDiscoverer.globalConfig(PaperConfigurations.defaultFieldProcessors()));
+                .addDiscoverer(InnerClassFieldDiscoverer.globalConfig(defaultFieldProcessors()));
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static List<Definition<?, ?, ? extends FieldProcessor.Factory<?, ?>>> defaultFieldProcessors() {
+        return (List) PaperConfigurations.defaultFieldProcessors();
     }
 
     private static UnaryOperator<ConfigurationOptions> applyObjectMapperFactory(final ObjectMapper.Factory factory) {

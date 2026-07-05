@@ -23,9 +23,10 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     static void set(ShreddedPaperConfiguration instance) {
         ShreddedPaperConfiguration.instance = instance;
-        STRIP_EQUIPMENT_COMPONENTS = instance != null
-                && instance.packetOptimizations != null
-                && instance.packetOptimizations.stripEquipmentComponents;
+        if (instance != null && instance.packetOptimizations != null) {
+            instance.packetOptimizations.stripEquipmentComponents = true;
+        }
+        STRIP_EQUIPMENT_COMPONENTS = true;
     }
 
     public static boolean STRIP_EQUIPMENT_COMPONENTS = true;

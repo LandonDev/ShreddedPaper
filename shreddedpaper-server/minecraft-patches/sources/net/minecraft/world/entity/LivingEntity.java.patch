@@ -136,14 +136,22 @@
          this.hurtDuration = 10;
          this.hurtTime = this.hurtDuration;
          SoundEvent hurtSound = this.getHurtSound(damageSource);
-@@ -3676,7 +_,9 @@
+@@ -3676,9 +_,15 @@
      private void handleEquipmentChanges(Map<EquipmentSlot, ItemStack> equipment) {
          List<Pair<EquipmentSlot, ItemStack>> list = Lists.newArrayListWithCapacity(equipment.size());
          equipment.forEach((equipmentSlot, itemStack) -> {
 -            ItemStack itemStack1 = itemStack.copy();
-+            ItemStack itemStack1 = ShreddedPaperConfiguration.STRIP_EQUIPMENT_COMPONENTS
+-            list.add(Pair.of(equipmentSlot, itemStack1));
+-            this.lastEquipmentItems.put(equipmentSlot, itemStack1);
++            ItemStack copy = itemStack.copy();
++            ItemStack itemToSend = ShreddedPaperConfiguration.STRIP_EQUIPMENT_COMPONENTS
 +                ? EquipmentItemSanitizer.sanitize(itemStack)
-+                : itemStack.copy();
-             list.add(Pair.of(equipmentSlot, itemStack1));
-             this.lastEquipmentItems.put(equipmentSlot, itemStack1);
++                : copy;
++            list.add(Pair.of(equipmentSlot, itemToSend));
++            // Store the faithful copy, not the sanitized one — the dirty check in
++            // collectEquipmentChanges compares against the live item, so storing the
++            // stripped copy would mark equipment dirty every tick.
++            this.lastEquipmentItems.put(equipmentSlot, copy);
          });
+         ((ServerLevel)this.level()).getChunkSource().sendToTrackingPlayers(this, new ClientboundSetEquipmentPacket(this.getId(), list, true)); // Paper - data sanitization
+     }

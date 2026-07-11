@@ -164,7 +164,19 @@ public class LevelChunkRegionMap {
      * Schedule a task to run on the given region's thread after a certain number of ticks
      */
     public void scheduleTask(RegionPos regionPos, Runnable task, long delayInTicks) {
-        getOrCreate(regionPos).scheduleTask(task, delayInTicks);
+        // getOrCreate returns without holding the map lock, so an empty region can be
+        // concurrently removed (see _tickRegion's isEmpty() removal) between the lookup
+        // and the add — the task then sits on an orphaned region object and never runs.
+        // remove() re-adds a region that gained tasks before the removal, but it cannot
+        // see an add that happens after; re-validate membership and retry into the live
+        // region object. The orphaned copy is unreachable, so no task can run twice.
+        while (true) {
+            LevelChunkRegion region = getOrCreate(regionPos);
+            region.scheduleTask(task, delayInTicks);
+            if (get(regionPos) == region) {
+                return;
+            }
+        }
     }
 
     /**
@@ -173,7 +185,14 @@ public class LevelChunkRegionMap {
      * tasks must be read-only. Eg loading a chunk, saving data, sending packets, etc.
      */
     public void execute(RegionPos regionPos, Runnable task) {
-        getOrCreate(regionPos).getInternalTaskQueue().queueTask(task);
+        // Same lookup/removal race as scheduleTask: re-validate membership after the add.
+        while (true) {
+            LevelChunkRegion region = getOrCreate(regionPos);
+            region.getInternalTaskQueue().queueTask(task);
+            if (get(regionPos) == region) {
+                return;
+            }
+        }
     }
 
     /**

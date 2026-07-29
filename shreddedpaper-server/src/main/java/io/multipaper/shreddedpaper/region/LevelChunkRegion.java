@@ -3,6 +3,8 @@ package io.multipaper.shreddedpaper.region;
 import ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue;
 import ca.spottedleaf.moonrise.common.list.IteratorSafeOrderedReferenceSet;
 import ca.spottedleaf.moonrise.common.util.TickThread;
+import ca.spottedleaf.moonrise.common.util.WorldUtil;
+import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -18,10 +20,12 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.RedstoneTorchBlock;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
+import org.slf4j.Logger;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -29,6 +33,8 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 public class LevelChunkRegion {
+
+    private static final Logger LOGGER = LogUtils.getClassLogger();
 
     private final ServerLevel level;
     private final RegionPos regionPos;
@@ -177,15 +183,23 @@ public class LevelChunkRegion {
     public void tickTasks() {
         if (this.scheduledTasks.isEmpty()) return;
 
+        // Collect every due task before running any of them, as tasks may add more tasks while
+        // they are running - those must wait until the next tick. Removing via the iterator keeps
+        // the drain linear; the old collect-then-removeAll pattern was O(queue * due) and froze
+        // the region thread (holding its region lock) whenever a large backlog came due at once.
         List<DelayedTask> toRun = new ArrayList<>();
-        for (DelayedTask task : this.scheduledTasks) {
-            // Check if a task should run before executing the tasks, as tasks may add more tasks while they are running
+        for (Iterator<DelayedTask> it = this.scheduledTasks.iterator(); it.hasNext(); ) {
+            DelayedTask task = it.next();
             if (task.shouldRun()) {
+                it.remove();
                 toRun.add(task);
             }
         }
 
-        this.scheduledTasks.removeAll(toRun);
+        if (toRun.size() > 10_000) {
+            LOGGER.warn("Draining {} scheduled tasks in region {} {} - a task producer is flooding this region", toRun.size(), WorldUtil.getWorldName(this.level), this.regionPos);
+        }
+
         toRun.forEach(DelayedTask::run);
     }
 

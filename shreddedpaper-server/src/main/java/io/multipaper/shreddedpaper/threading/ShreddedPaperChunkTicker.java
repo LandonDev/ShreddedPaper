@@ -154,7 +154,13 @@ public class ShreddedPaperChunkTicker {
             ShreddedPaperChangesBroadcaster.broadcastChanges();
 
             if (region.isEmpty()) {
-                level.chunkSource.tickingRegions.remove(region.getRegionPos());
+                // Only remove after two consecutive empty ticks - narrows the window where a task
+                // scheduled onto a just-emptied region races its removal (see LevelChunkRegionMap.scheduleTask)
+                if (region.incrementRemovalCounter() >= 2) {
+                    level.chunkSource.tickingRegions.remove(region.getRegionPos());
+                }
+            } else {
+                region.resetRemovalCounter();
             }
         } finally {
             currentlyTickingRegion.remove();

@@ -15,7 +15,6 @@ import io.multipaper.shreddedpaper.util.SimpleStampedLock;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.slf4j.Logger;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -27,6 +26,7 @@ public class LevelChunkRegionMap {
     private final ServerLevel level;
     private final SimpleStampedLock regionsLock = new SimpleStampedLock();
     private final Long2ObjectOpenHashMap<LevelChunkRegion> regions = new Long2ObjectOpenHashMap<>(2048, 0.5f);
+    private volatile LevelChunkRegion[] regionsSnapshot = new LevelChunkRegion[0];
 
     public LevelChunkRegionMap(ServerLevel level) {
         this.level = level;
@@ -36,10 +36,16 @@ public class LevelChunkRegionMap {
         LevelChunkRegion levelChunkRegion = get(regionPos);
 
         if (levelChunkRegion != null) {
+            levelChunkRegion.resetRemovalCounter();
             return levelChunkRegion;
         }
 
-        return regionsLock.write(() -> regions.computeIfAbsent(regionPos.longKey, k -> new LevelChunkRegion(level, regionPos)));
+        return regionsLock.write(() -> {
+            LevelChunkRegion region = regions.computeIfAbsent(regionPos.longKey, k -> new LevelChunkRegion(level, regionPos));
+            region.resetRemovalCounter();
+            refreshSnapshot();
+            return region;
+        });
     }
 
     public LevelChunkRegion get(RegionPos regionPos) {
@@ -53,6 +59,7 @@ public class LevelChunkRegionMap {
                 // Guess this region has been modified by another thread, re-add it
                 regions.put(regionPos.longKey, region);
             }
+            refreshSnapshot();
         });
     }
 
@@ -65,9 +72,18 @@ public class LevelChunkRegionMap {
     }
 
     public void forEach(Consumer<LevelChunkRegion> consumer) {
-        List<LevelChunkRegion> regionsCopy = new ArrayList<>(regions.size());
-        regionsLock.read(() -> regionsCopy.addAll(regions.values()));
-        regionsCopy.forEach(consumer);
+        // Iterate the lock-free snapshot: forEach is called on every ServerChunkCache
+        // MainThreadExecutor.pollTask while the server thread waits on a chunk, so it must not
+        // allocate a copy or spin on the regions lock. The snapshot is refreshed under the write
+        // lock whenever the regions map changes.
+        for (LevelChunkRegion region : regionsSnapshot) {
+            consumer.accept(region);
+        }
+    }
+
+    // Must be called while holding the regions write lock
+    private void refreshSnapshot() {
+        this.regionsSnapshot = regions.values().toArray(new LevelChunkRegion[0]);
     }
 
     public void addTickingEntity(Entity entity) {

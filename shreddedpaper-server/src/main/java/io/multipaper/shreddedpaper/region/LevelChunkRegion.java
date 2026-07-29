@@ -51,6 +51,7 @@ public class LevelChunkRegion {
     private final ObjectOpenHashSet<Mob> navigatingMobs = new ObjectOpenHashSet<>();
     private final ObjectLinkedOpenHashSet<BlockEventData> blockEvents = new ObjectLinkedOpenHashSet<>();
     public ArrayDeque<RedstoneTorchBlock.Toggle> redstoneUpdateInfos;
+    private volatile int consecutiveEmptyTicks = 0;
 
     public LevelChunkRegion(ServerLevel level, RegionPos regionPos) {
         this.level = level;
@@ -221,6 +222,14 @@ public class LevelChunkRegion {
 
     public synchronized void removeBlockEventsIf(Predicate<BlockEventData> predicate) {
         this.blockEvents.removeIf(predicate);
+    }
+
+    public void resetRemovalCounter() {
+        this.consecutiveEmptyTicks = 0;
+    }
+
+    public int incrementRemovalCounter() {
+        return ++this.consecutiveEmptyTicks;
     }
 
     public boolean isEmpty() {

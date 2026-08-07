@@ -1,11 +1,12 @@
 --- a/net/minecraft/server/network/config/PrepareSpawnTask.java
 +++ b/net/minecraft/server/network/config/PrepareSpawnTask.java
-@@ -4,6 +_,8 @@
+@@ -4,6 +_,9 @@
  import java.util.Optional;
  import java.util.concurrent.CompletableFuture;
  import java.util.function.Consumer;
 +
 +import io.multipaper.shreddedpaper.ShreddedPaper;
++import io.multipaper.shreddedpaper.region.RegionPos;
  import net.minecraft.core.BlockPos;
  import net.minecraft.network.Connection;
  import net.minecraft.network.protocol.Packet;
@@ -21,16 +22,58 @@
          } else {
              throw new IllegalStateException("Player spawn was not ready");
          }
-@@ -261,7 +_,8 @@
+@@ -247,6 +_,8 @@
+     }
+ 
+     final class Ready implements PrepareSpawnTask.State {
++        private static final int MAX_ENTITY_WAIT_TICKS = 100; // ShreddedPaper - 5 second timeout for non-blocking entity wait
++
+         private final ServerLevel spawnLevel;
+         private final Vec3 spawnPosition;
+         private final Vec2 spawnAngle;
+@@ -261,9 +_,40 @@
              this.spawnLevel.getChunkSource().addTicketWithRadius(TicketType.PLAYER_SPAWN, new ChunkPos(BlockPos.containing(this.spawnPosition)), 3);
          }
  
 -        public ServerPlayer spawn(Connection connection, CommonListenerCookie cookie) {
++        private int entityWaitRetries = 0; // ShreddedPaper - non-blocking entity wait retry counter
++
 +        public void spawn(Connection connection, CommonListenerCookie cookie) { // ShreddedPaper - return void
 +            ShreddedPaper.ensureSync(this.spawnLevel, BlockPos.containing(this.spawnPosition), () -> { // ShreddedPaper - spawn on spawn positions' thread
              ChunkPos chunkPos = new ChunkPos(BlockPos.containing(this.spawnPosition));
-             this.spawnLevel.waitForEntities(chunkPos, 3);
+-            this.spawnLevel.waitForEntities(chunkPos, 3);
++            // ShreddedPaper start - non-blocking entity wait to prevent tick thread deadlock
++            // waitForEntities() uses managedBlock() which deadlocks on tick threads because
++            // the tick thread holds a region write lock while waiting for entity loading that
++            // may depend on that region being free.
++            boolean allEntitiesLoaded = true;
++            for (ChunkPos cp : ChunkPos.rangeClosed(chunkPos, 3).toList()) {
++                if (!this.spawnLevel.areEntitiesLoaded(cp.toLong())) {
++                    allEntitiesLoaded = false;
++                    break;
++                }
++            }
++            if (!allEntitiesLoaded) {
++                if (this.entityWaitRetries < MAX_ENTITY_WAIT_TICKS && connection.isConnected()) {
++                    this.entityWaitRetries++;
++                    // Keep chunks loaded during retry
++                    this.spawnLevel.getChunkSource().addTicketWithRadius(TicketType.PLAYER_SPAWN, chunkPos, 3);
++                    // Reschedule to next tick instead of blocking
++                    this.spawnLevel.getChunkSource().tickingRegions.scheduleTask(
++                        RegionPos.forChunk(chunkPos),
++                        () -> spawn(connection, cookie)
++                    );
++                    return;
++                }
++                if (this.entityWaitRetries >= MAX_ENTITY_WAIT_TICKS) {
++                    LOGGER.warn("Timed out waiting {}t for entities to load for player {} spawn at {}, spawning anyway",
++                        this.entityWaitRetries, PrepareSpawnTask.this.nameAndId.name(), chunkPos);
++                }
++            }
++            // ShreddedPaper end - non-blocking entity wait
              // Paper start - configuration api - possibly use legacy saved server player instance
+             ServerPlayer serverPlayer;
+             if (connection.savedPlayerForLegacyEvents != null) {
 @@ -315,7 +_,8 @@
                  var7 = serverPlayer;
              }

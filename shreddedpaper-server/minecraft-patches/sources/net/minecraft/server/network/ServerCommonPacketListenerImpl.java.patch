@@ -20,34 +20,45 @@
          Profiler.get().push("keepAlive");
          long millis = Util.getMillis();
          // Paper start - improve keepalives
-@@ -391,7 +_,7 @@
+@@ -391,7 +_,14 @@
          if (this.processedDisconnect) {
              return;
          }
 -        if (!this.cserver.isPrimaryThread()) {
-+        if (this instanceof ServerGamePacketListenerImpl serverGamePacketListener ? !TickThread.isTickThreadFor(serverGamePacketListener.player) : !this.cserver.isPrimaryThread()) { // ShreddedPaper
++        // ShreddedPaper start - run disconnect on the correct thread without deadlocking
++        // Previously the main Server thread (inside tickChildren -> keepConnectionAlive) could
++        // reach this branch for a keep-alive timeout, dispatch a disconnect task to the player's
++        // region executor, and managedBlock on the main thread waiting for it. That deadlocks
++        // because the main thread drives region tick distribution, so the scheduled task never
++        // runs. Fix: only enter the off-thread branch when the caller is NOT the primary server
++        // thread and NOT the player's own region tick thread.
++        if (!this.cserver.isPrimaryThread() && !(this instanceof ServerGamePacketListenerImpl __spl && TickThread.isTickThreadFor(__spl.player))) {
              org.bukkit.craftbukkit.util.Waitable waitable = new org.bukkit.craftbukkit.util.Waitable() {
                  @Override
                  protected Object evaluate() {
-@@ -400,9 +_,20 @@
+@@ -400,7 +_,16 @@
                  }
              };
  
 -            this.server.processQueue.add(waitable);
-+            // ShreddedPaper - run on player's thread
++            // Dispatch to the player's owning region via the entity task scheduler. Safe from any
++            // non-tick thread (netty I/O, async plugin threads) and from cross-region tick threads.
++            // Avoids tickingRegions.execute(...) (read-only queue, forbids entity modification) and
++            // avoids managedBlock, which was the deadlock source when the caller was the main Server
++            // thread.
 +            if (this instanceof ServerGamePacketListenerImpl serverGamePacketListener) {
-+                if (TickThread.isTickThread()) {
-+                    serverGamePacketListener.player.level().chunkSource.tickingRegions.execute(RegionPos.forChunk(serverGamePacketListener.player.chunkPosition()), waitable);
-+                } else {
-+                    ShreddedPaper.runSync(serverGamePacketListener.player, waitable); // this.server.processQueue.add(waitable);
-+                }
++                ShreddedPaper.runSync(serverGamePacketListener.player, waitable);
 +            } else {
 +                this.server.processQueue.add(waitable);
 +            }
-+            // ShreddedPaper end - run on player's thread
  
              try {
-+                if (TickThread.isTickThread()) this.server.managedBlock(waitable::isDone); // ShreddedPaper - don't block when waiting
                  waitable.get();
-             } catch (InterruptedException e) {
-                 Thread.currentThread().interrupt();
+@@ -411,6 +_,7 @@
+             }
+             return;
+         }
++        // ShreddedPaper end
+ 
+         Component reason;
+         Component leaveMessage;

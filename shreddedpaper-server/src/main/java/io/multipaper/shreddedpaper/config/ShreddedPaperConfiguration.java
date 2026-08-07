@@ -16,9 +16,10 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
             """;
 
     private static ShreddedPaperConfiguration instance;
+    private static final ShreddedPaperConfiguration UNCONFIGURED_DEFAULTS = unconfiguredDefaults();
 
     public static ShreddedPaperConfiguration get() {
-        return instance;
+        return instance == null ? UNCONFIGURED_DEFAULTS : instance;
     }
 
     static void set(ShreddedPaperConfiguration instance) {
@@ -31,7 +32,15 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     public static boolean STRIP_EQUIPMENT_COMPONENTS = true;
 
-    public Multithreading multithreading;
+    private static ShreddedPaperConfiguration unconfiguredDefaults() {
+        final ShreddedPaperConfiguration configuration = new ShreddedPaperConfiguration();
+        configuration.vanillaFeatures.disableEnchantments = false;
+        configuration.vanillaFeatures.disableAdvancements = false;
+        configuration.vanillaFeatures.disableStatistics = false;
+        return configuration;
+    }
+
+    public Multithreading multithreading = new Multithreading();
 
     public class Multithreading extends ConfigurationPart {
 
@@ -42,11 +51,11 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     }
 
-    public Events events;
+    public Events events = new Events();
 
     public class Events extends ConfigurationPart {
 
-        public PlayerMoveEvent playerMoveEvent;
+        public PlayerMoveEvent playerMoveEvent = new PlayerMoveEvent();
 
         public class PlayerMoveEvent extends ConfigurationPart {
 
@@ -56,7 +65,7 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     }
 
-    public Profiles profiles;
+    public Profiles profiles = new Profiles();
 
     public class Profiles extends ConfigurationPart {
 
@@ -66,7 +75,7 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     }
 
-    public VanillaFeatures vanillaFeatures;
+    public VanillaFeatures vanillaFeatures = new VanillaFeatures();
 
     public class VanillaFeatures extends ConfigurationPart {
 
@@ -76,7 +85,7 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     }
 
-    public TickOptimizations tickOptimizations;
+    public TickOptimizations tickOptimizations = new TickOptimizations();
 
     public class TickOptimizations extends ConfigurationPart {
 
@@ -97,7 +106,7 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     }
 
-    public PacketOptimizations packetOptimizations;
+    public PacketOptimizations packetOptimizations = new PacketOptimizations();
 
     public class PacketOptimizations extends ConfigurationPart {
 
@@ -105,7 +114,7 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
 
     }
 
-    public Optimizations optimizations;
+    public Optimizations optimizations = new Optimizations();
 
     public class Optimizations extends ConfigurationPart {
 
@@ -119,7 +128,7 @@ public class ShreddedPaperConfiguration extends ConfigurationPart {
         public boolean allowMaximumTrackerBypassPermission = false;
         public long trackerFullUpdateFrequency = 20;
         public boolean writePlayerSavesAsync = true;
-        public ChunkPacketCaching chunkPacketCaching;
+        public ChunkPacketCaching chunkPacketCaching = new ChunkPacketCaching();
 
         public class ChunkPacketCaching extends ConfigurationPart {
 

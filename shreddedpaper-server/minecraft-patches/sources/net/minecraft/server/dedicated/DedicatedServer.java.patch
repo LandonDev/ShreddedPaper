@@ -16,3 +16,11 @@
          // Paper start - initialize global and world-defaults configuration
          this.paperConfigurations.initializeGlobalConfiguration(this.registryAccess());
          this.paperConfigurations.initializeWorldDefaultsConfiguration(this.registryAccess());
+@@ -631,6 +_,7 @@
+         ConsoleInput consoleInput;
+         while ((consoleInput = this.serverCommandQueue.poll()) != null) {
+             // Paper end - Perf: use proper queue
++            if (consoleInput.source.getLevel() == null) consoleInput = new ConsoleInput(consoleInput.msg, this.createCommandSourceStack());
+             // CraftBukkit start - ServerCommand for preprocessing
+             org.bukkit.event.server.ServerCommandEvent event = new org.bukkit.event.server.ServerCommandEvent(this.console, consoleInput.msg);
+             this.server.getPluginManager().callEvent(event);

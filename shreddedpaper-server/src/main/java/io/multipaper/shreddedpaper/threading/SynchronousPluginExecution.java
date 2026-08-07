@@ -2,7 +2,10 @@ package io.multipaper.shreddedpaper.threading;
 
 import ca.spottedleaf.moonrise.common.util.TickThread;
 import com.mojang.logging.LogUtils;
+import io.papermc.paper.plugin.configuration.PluginMeta;
+import net.minecraft.server.MinecraftServer;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginDescriptionFile;
 import org.slf4j.Logger;
 import io.multipaper.shreddedpaper.config.ShreddedPaperConfiguration;
 
@@ -44,7 +47,7 @@ public class SynchronousPluginExecution {
 
     public static void execute(Plugin plugin, RunnableWithException runnable) throws Exception {
         ShreddedPaperConfiguration config = ShreddedPaperConfiguration.get();
-        if (plugin == null || config == null || !config.multithreading.runUnsupportedPluginsInSync || plugin.getDescription().isFoliaSupported() || TickThread.isShutdownThread()) {
+        if (plugin == null || config == null || !config.multithreading.runUnsupportedPluginsInSync || isFoliaSupported(plugin) || isShutdownThread()) {
             // Multi-thread safe plugin, run it straight away
             runnable.run();
             return;
@@ -140,7 +143,7 @@ public class SynchronousPluginExecution {
     }
 
     private static boolean fillPluginsToLock(Plugin plugin, TreeSet<String> pluginsToLock, List<String> parentList) {
-        if (plugin.getDescription().isFoliaSupported()) {
+        if (isFoliaSupported(plugin)) {
             // Multi-thread safe plugin, we don't need to lock it
             return false;
         }
@@ -161,8 +164,9 @@ public class SynchronousPluginExecution {
         parentList.add(plugin.getName());
 
         boolean hasDependency = false;
+        PluginMeta pluginMeta = plugin.getPluginMeta();
 
-        for (String depend : plugin.getDescription().getDepend()) {
+        for (String depend : pluginMeta.getPluginDependencies()) {
             Plugin dependPlugin = plugin.getServer().getPluginManager().getPlugin(depend);
             if (dependPlugin != null) {
                 hasDependency |= fillPluginsToLock(dependPlugin, pluginsToLock, parentList);
@@ -171,7 +175,7 @@ public class SynchronousPluginExecution {
             }
         }
 
-        for (String softDepend : plugin.getDescription().getSoftDepend()) {
+        for (String softDepend : pluginMeta.getPluginSoftDependencies()) {
             Plugin softDependPlugin = plugin.getServer().getPluginManager().getPlugin(softDepend);
             if (softDependPlugin != null) {
                 hasDependency |= fillPluginsToLock(softDependPlugin, pluginsToLock, parentList);
@@ -190,6 +194,14 @@ public class SynchronousPluginExecution {
         }
 
         return true;
+    }
+
+    private static boolean isFoliaSupported(Plugin plugin) {
+        return plugin.getPluginMeta() instanceof PluginDescriptionFile descriptionFile && descriptionFile.isFoliaSupported();
+    }
+
+    private static boolean isShutdownThread() {
+        return MinecraftServer.getServer() != null && TickThread.isShutdownThread();
     }
 
     public interface RunnableWithException {
